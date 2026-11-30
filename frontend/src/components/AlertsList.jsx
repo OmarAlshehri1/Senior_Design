@@ -5,7 +5,9 @@ import { transactionReference } from '../utils/presentation.js';
 
 const SEVERITY_TONES = Object.freeze({ High: 'high', Medium: 'medium', Low: 'low' });
 
-export default function AlertsList({ alerts, variant = 'default' }) {
+const NO_IDS = Object.freeze(new Set());
+
+export default function AlertsList({ alerts, variant = 'default', arrivedIds = NO_IDS }) {
   const navigate = useNavigate();
 
   return (
@@ -13,7 +15,7 @@ export default function AlertsList({ alerts, variant = 'default' }) {
       {alerts.map((alert) => {
         const tone = SEVERITY_TONES[alert.severity] ?? 'neutral';
         return (
-          <li key={alert.id}>
+          <li key={alert.id} className={arrivedIds.has(alert.id) ? 'is-arrived' : undefined}>
             <button
               type="button"
               className="alert-item"
@@ -22,7 +24,7 @@ export default function AlertsList({ alerts, variant = 'default' }) {
             >
               <span className={`alert-item-marker is-${tone}`} aria-hidden="true" />
               <span className="alert-item-body">
-                <span className="alert-item-title">{alert.title}</span>
+                <span className="alert-item-title">{alert.title}{arrivedIds.has(alert.id) && <span className="alert-new-label">New</span>}</span>
                 <span className="alert-item-description">{alert.description}</span>
               </span>
               <span className="alert-item-meta">

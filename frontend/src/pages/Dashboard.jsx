@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import useApp from '../context/useApp';
 import SummaryCards from '../components/SummaryCards';
@@ -19,6 +19,7 @@ import { EmptyState, ErrorState, LoadingState } from '../components/RequestState
 import LiveTransactionDialog from '../components/LiveTransactionDialog.jsx';
 import { canRunLiveTransaction } from '../services/liveTransaction.js';
 import { ArrowRightIcon } from '../components/icons.jsx';
+import useArrivalHighlight from '../hooks/useArrivalHighlight.js';
 
 export default function Dashboard() {
   const { effectiveRole } = useAuthorization();
@@ -40,15 +41,21 @@ export default function Dashboard() {
     if (canRunLiveTransaction(effectiveRole)) setLiveOpen(true);
     navigate(location.pathname, { replace: true, state: null });
   }, [location.state, location.pathname, navigate, effectiveRole]);
-  const { dataRevision = 0, refreshApplicationData } = useApp();
+  const { dataRevision = 0, liveRevision = 0, refreshApplicationData } = useApp();
+  const summaryLiveRevision = useRef(liveRevision);
   useEffect(() => {
     let active = true;
-    setSummaryError(null); setAuthoritative(null);
+    // A live alert invalidation refreshes the counts in place; explicit
+    // refreshes keep the existing reset-and-load behavior.
+    const liveOnly = summaryLiveRevision.current !== liveRevision;
+    summaryLiveRevision.current = liveRevision;
+    setSummaryError(null);
+    if (!liveOnly) setAuthoritative(null);
     dashboardService.getSummary().then((value) => { if (active) setAuthoritative(value); }).catch((reason) => {
       if (active) setSummaryError(reason instanceof Error ? reason.message : 'Dashboard summary is unavailable.');
     });
     return () => { active = false; };
-  }, [summaryRequest, dataRevision]);
+  }, [summaryRequest, dataRevision, liveRevision]);
   const {
     transactions,
     alerts,
@@ -86,6 +93,7 @@ export default function Dashboard() {
 
   const categories = categoryTotals?.items ?? [];
   const recentAlerts = sortNewestFirst(alerts).slice(0, 5);
+  const arrivedAlerts = useArrivalHighlight(recentAlerts.map((alert) => alert.id), { ready: !alertsLoading && !alertsError, scopeKey: 'dashboard-recent-alerts' });
 
   return (
     <div className="page dashboard-page">
@@ -106,7 +114,7 @@ export default function Dashboard() {
         <Panel id="recent-alerts-heading" className="dashboard-alerts" title="Recent alerts" description="Newest alerts in your scope." flush
           actions={<Link className="text-link" to="/alerts">View alerts<ArrowRightIcon aria-hidden="true" /></Link>}>
           <RecentCollectionState loading={alertsLoading} error={alertsError} empty={recentAlerts.length === 0} label="recent alerts">
-            <AlertsList alerts={recentAlerts} variant="dashboard" />
+            <AlertsList alerts={recentAlerts} variant="dashboard" arrivedIds={arrivedAlerts} />
           </RecentCollectionState>
         </Panel>
       </div>

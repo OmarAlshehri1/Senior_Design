@@ -438,6 +438,50 @@ tr.clickable:hover .row-chevron { color: var(--color-text); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 @media (max-width: 640px) { .toast { left: var(--space-4); right: var(--space-4); bottom: var(--space-4); } }
 
+/* Toast stack: action feedback and at most one new-notification toast, never overlapping. */
+.toast-stack {
+  position: fixed; z-index: 200; right: var(--space-6); bottom: var(--space-6); display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2);
+  width: min(400px, calc(100vw - 32px)); pointer-events: none;
+}
+.toast-stack > .toast { position: static; max-width: 100%; pointer-events: auto; }
+.toast-live {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; grid-template-areas: 'icon copy dismiss' '. actions .'; column-gap: var(--space-3); row-gap: var(--space-2);
+  width: 100%; padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border: 1px solid var(--color-border); background: var(--color-surface-elevated); color: var(--color-text);
+  box-shadow: var(--shadow-lg), inset 3px 0 0 var(--color-primary);
+}
+.toast-live.tone-high { box-shadow: var(--shadow-lg), inset 3px 0 0 var(--color-high); }
+.toast-live.tone-medium { box-shadow: var(--shadow-lg), inset 3px 0 0 var(--color-medium-chart); }
+.toast-live-icon { grid-area: icon; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--color-primary-soft); color: var(--color-primary); }
+.toast-live-icon.tone-high { background: var(--color-high-soft); color: var(--color-high); }
+.toast-live-icon.tone-medium { background: var(--color-medium-soft); color: var(--color-medium); }
+.toast-live-icon.tone-neutral { background: var(--color-surface-sunken); color: var(--color-text-secondary); }
+.toast-live-copy { grid-area: copy; display: grid; gap: 2px; min-width: 0; }
+.toast-live-eyebrow { color: var(--color-primary); font: 600 0.75rem/1.35 var(--font-sans); }
+.toast-live.tone-high .toast-live-eyebrow { color: var(--color-high); }
+.toast-live.tone-medium .toast-live-eyebrow { color: var(--color-medium); }
+.toast-live.tone-neutral .toast-live-eyebrow { color: var(--color-text-muted); }
+.toast-live-title { color: var(--color-text); font: 600 0.875rem/1.4 var(--font-sans); overflow-wrap: anywhere; }
+.toast-live-message { color: var(--color-text-secondary); font: var(--text-meta); overflow-wrap: anywhere; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.toast-live-more { color: var(--color-text-muted); font: var(--text-caption); }
+.toast-live-actions { grid-area: actions; display: flex; gap: var(--space-2); }
+.toast-live-open {
+  min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--color-primary-border); border-radius: var(--radius-sm); background: var(--color-primary-soft);
+  color: var(--color-primary); font: 600 0.8125rem/1 var(--font-sans); transition: background var(--motion-fast), border-color var(--motion-fast);
+}
+.toast-live-open:hover { background: #dde7f9; border-color: var(--color-primary); }
+.toast-live-open:focus-visible, .toast-live-dismiss:focus-visible { outline: none; box-shadow: var(--ring); }
+.toast-live-dismiss {
+  grid-area: dismiss; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted);
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+.toast-live-dismiss:hover { background: var(--color-surface-sunken); color: var(--color-text); }
+@media (max-width: 640px) {
+  .toast-stack { left: var(--space-3); right: var(--space-3); bottom: var(--space-3); width: auto; align-items: stretch; }
+  .toast-live { grid-template-columns: 32px minmax(0, 1fr) 44px; }
+  .toast-live-dismiss { width: 44px; height: 44px; margin: -6px -6px 0 0; }
+  .toast-live-open { min-height: 44px; }
+}
+
 /* ---------- Date/time ---------- */
 .date-time-compact { display: inline-grid; gap: 1px; max-width: 100%; font-variant-numeric: tabular-nums; }
 .date-time-compact > span { display: block; white-space: nowrap; }

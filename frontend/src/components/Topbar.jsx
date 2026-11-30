@@ -10,6 +10,9 @@ import { APPLICATION_ROUTES } from '../auth/routeAccess.js';
 import NotificationCenter from './NotificationCenter.jsx';
 import { authService } from '../auth/authService.js';
 import { AUTH_ROUTES } from '../auth/authRoutes.js';
+import { describeUnread, formatUnreadBadge } from '../notifications/notificationFeed.js';
+import useNotificationNavigation from '../notifications/useNotificationNavigation.js';
+import { liveConnectionStatus } from '../services/liveConnection.js';
 
 function initials(name) {
   const parts = typeof name === 'string' ? name.trim().split(/\s+/).filter(Boolean) : [];
@@ -17,8 +20,10 @@ function initials(name) {
 }
 
 export default function Topbar({ mobileNavOpen, onMenuToggle, menuButtonRef, identity = null }) {
-  const { lastUpdated, notifications, unreadNotificationCount, notificationsLoading,
-    notificationsError, refreshNotifications, markNotificationRead, markAllNotificationsRead } = useApp();
+  const { lastUpdated, notifications, unreadNotificationCount, notificationsLoading, notificationsLoaded = true,
+    notificationsError, refreshNotifications, markNotificationRead, markAllNotificationsRead,
+    notificationPulse = 0, realtimeState = null, dismissLiveNotification } = useApp();
+  const { routeFor, openNotification } = useNotificationNavigation();
   const { mode, effectiveRole, user } = useAuthorization();
   const navigate = useNavigate();
   const previewRole = mode === AUTHORIZATION_MODES.ROLE_PREVIEW
@@ -33,11 +38,17 @@ export default function Topbar({ mobileNavOpen, onMenuToggle, menuButtonRef, ide
   const signOutPending = useRef(false);
   const notificationButtonRef = useRef(null);
   const closeNotifications = useCallback(() => setNotificationsOpen(false), []);
-  const unreadCount = unreadNotificationCount;
+  // Badge and count come only from the backend `unread_count`.
+  const unreadCount = Number.isFinite(unreadNotificationCount) ? unreadNotificationCount : 0;
+  const badge = formatUnreadBadge(unreadCount);
+  const notificationsUnavailable = Boolean(notificationsError) && !notificationsLoaded;
+  const bellDescription = notificationsUnavailable ? 'Notifications couldn’t be loaded.' : describeUnread(unreadCount);
+  const live = liveConnectionStatus(realtimeState);
   const toggleNotifications = () => {
     const opening = !notificationsOpen;
     setNotificationsOpen(opening);
-    if (opening) refreshNotifications();
+    // The open center supersedes the toast; dismissing it does not mark anything read.
+    if (opening) { dismissLiveNotification?.(); refreshNotifications?.(); }
   };
 
   const handleSignOut = async () => {
@@ -82,18 +93,28 @@ export default function Topbar({ mobileNavOpen, onMenuToggle, menuButtonRef, ide
             </Link>
           </>
         )}
-        <span className={`updated-time${lastUpdated ? '' : ' is-pending'}`} title="Times are shown in Riyadh time (UTC+3) unless labelled UTC.">
+        <span className={`updated-time${lastUpdated ? '' : ' is-pending'} is-live-${live?.tone ?? 'unknown'}`}
+          title={`${live ? `${live.description} ` : ''}Times are shown in Riyadh time (UTC+3) unless labelled UTC.`}>
+          {live && <span className="live-status-label">{live.label}</span>}
           <span>Updated</span>
           <strong><DateTime value={lastUpdated} timeOnly showZone /></strong>
+          {live && <span className="sr-only">{live.description}</span>}
         </span>
         <div className="notification-center-anchor">
-          <button ref={notificationButtonRef} type="button" className="topbar-icon-btn notification-center-trigger" aria-label="Open notifications" aria-controls="notification-center" aria-expanded={notificationsOpen} onClick={toggleNotifications}>
-            <BellIcon width={17} height={17} />
-            {unreadCount > 0 && <span className="notification-count">{unreadCount}</span>}
+          <button ref={notificationButtonRef} type="button"
+            className={`topbar-icon-btn notification-center-trigger${badge ? ' has-unread' : ''}${notificationsOpen ? ' is-open' : ''}`}
+            aria-label="Open notifications" aria-describedby="notification-bell-description" aria-controls="notification-center"
+            aria-expanded={notificationsOpen} onClick={toggleNotifications}>
+            <BellIcon width={18} height={18} aria-hidden="true" />
+            {badge && <span className="notification-count" aria-hidden="true">{badge}</span>}
+            {!badge && notificationsUnavailable && <span className="notification-status-mark" aria-hidden="true">!</span>}
+            {notificationPulse > 0 && <span key={notificationPulse} className="notification-pulse" aria-hidden="true" />}
           </button>
+          <span id="notification-bell-description" className="sr-only">{bellDescription}</span>
           <NotificationCenter open={notificationsOpen} notifications={notifications} loading={notificationsLoading}
-            error={notificationsError} unreadCount={unreadNotificationCount}
-            onMarkRead={markNotificationRead} onMarkAllRead={markAllNotificationsRead}
+            loaded={notificationsLoaded} error={notificationsError} unreadCount={unreadCount}
+            onMarkRead={markNotificationRead} onMarkAllRead={markAllNotificationsRead} onRetry={refreshNotifications}
+            onOpenNotification={openNotification} routeFor={routeFor}
             onClose={closeNotifications} returnFocusRef={notificationButtonRef} />
         </div>
         {(authenticatedIdentity?.name || authenticatedRole) && (

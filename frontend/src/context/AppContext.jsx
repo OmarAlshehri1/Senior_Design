@@ -9,8 +9,10 @@ import { realtimeService } from '../services/realtimeService';
 import { transactionsService } from '../services/transactionsService';
 import { notificationService } from '../notifications/notificationService.js';
 import { onAuthSessionChange, readAuthSession } from '../auth/authSession.js';
+import { createInvalidationCoalescer, createNewNotificationDetector, liveToastContent } from '../notifications/notificationFeed.js';
 
 const DEFAULT_TRANSACTIONS_PAGE_SIZE = 10;
+const NOTIFICATION_POLL_MS = 60000;
 
 export function AppProvider({ children }) {
   const authorization = useAuthorization();
@@ -36,6 +38,14 @@ function AppState({ children }) {
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [notificationsError, setNotificationsError] = useState(null);
+  const [notificationsLoaded, setNotificationsLoaded] = useState(false);
+  const [liveNotification, setLiveNotification] = useState(null);
+  const [notificationPulse, setNotificationPulse] = useState(0);
+  const [liveRevision, setLiveRevision] = useState(0);
+  const [realtimeState, setRealtimeState] = useState(() => realtimeService.getState?.() ?? null);
+  const notificationsRef = useRef([]);
+  const notificationDetector = useRef(null);
+  if (notificationDetector.current === null) notificationDetector.current = createNewNotificationDetector();
   const notificationsGeneration = useRef(0);
   const notificationsLoadSequence = useRef(0);
   const reconcileAlertsRef = useRef(null);
@@ -51,78 +61,97 @@ function AppState({ children }) {
     }, 3500);
   }, []);
 
-  const refreshNotifications = useCallback(async () => {
+  const dismissLiveNotification = useCallback(() => setLiveNotification(null), []);
+
+  // Authoritative REST is the only notification source. `quiet` refreshes keep
+  // the current list on screen without a visible refreshing state.
+  const refreshNotifications = useCallback(async ({ quiet = false } = {}) => {
     if (!readAuthSession()?.access_token) {
       notificationsGeneration.current += 1;
       notificationsLoadSequence.current += 1;
+      notificationDetector.current.reset();
+      notificationsRef.current = [];
       setNotifications([]);
       setUnreadNotificationCount(0);
+      setNotificationsLoaded(false);
       setNotificationsError(null);
       setNotificationsLoading(false);
+      setLiveNotification(null);
       return;
     }
     const generation = notificationsGeneration.current;
     const loadSequence = ++notificationsLoadSequence.current;
-    setNotificationsLoading(true);
-    setNotificationsError(null);
+    const current = () => generation === notificationsGeneration.current && loadSequence === notificationsLoadSequence.current;
+    if (!quiet) {
+      setNotificationsLoading(true);
+      setNotificationsError(null);
+    }
     try {
       const result = await notificationService.listNotifications({
         query: { page: 1, page_size: 100 },
       });
-      if (generation === notificationsGeneration.current && loadSequence === notificationsLoadSequence.current) {
+      if (current()) {
+        notificationsRef.current = result.items;
         setNotifications(result.items);
         setUnreadNotificationCount(result.unreadCount);
+        setNotificationsLoaded(true);
+        setNotificationsError(null);
+        // The first response for this identity is the baseline; only later
+        // authoritative additions are announced.
+        const content = liveToastContent(notificationDetector.current.observe(result.items));
+        if (content) {
+          setLiveNotification({ key: `${content.notification.id}:${loadSequence}`, ...content });
+          setNotificationPulse((value) => value + 1);
+        }
       }
     } catch (error) {
-      if (generation === notificationsGeneration.current && loadSequence === notificationsLoadSequence.current) {
-        setNotificationsError(error instanceof Error ? error.message : 'Notifications could not be loaded.');
+      if (current()) {
+        setNotificationsError(error instanceof Error && error.message ? error.message : 'Notifications could not be loaded.');
       }
     } finally {
-      if (generation === notificationsGeneration.current && loadSequence === notificationsLoadSequence.current) setNotificationsLoading(false);
+      if (current()) setNotificationsLoading(false);
     }
   }, []);
 
+  // Read state changes only after the backend confirms them; failures are
+  // rethrown so the caller can explain them while unread styling remains.
   const markNotificationRead = useCallback(async (notificationId) => {
     const generation = notificationsGeneration.current;
-    try {
-      const result = await notificationService.markNotificationRead(notificationId);
-      if (generation === notificationsGeneration.current) {
-        setNotifications((current) => current.map((item) => item.id === notificationId
-          ? { ...item, readAt: result?.readAt ?? new Date().toISOString() } : item));
-        setUnreadNotificationCount((current) => Math.max(0, current - 1));
-        setNotificationsError(null);
-      }
-    } catch (error) {
-      if (generation === notificationsGeneration.current) {
-        setNotificationsError(error instanceof Error ? error.message : 'Notification could not be updated.');
-      }
-    }
+    const result = await notificationService.markNotificationRead(notificationId);
+    if (generation !== notificationsGeneration.current) return;
+    // A list fetched before this confirmation must not restore the unread state.
+    notificationsLoadSequence.current += 1;
+    setNotificationsLoading(false);
+    const wasUnread = notificationsRef.current.some((item) => item.id === notificationId && item.readAt === null);
+    const readAt = result?.readAt ?? new Date().toISOString();
+    notificationsRef.current = notificationsRef.current.map((item) => item.id === notificationId ? { ...item, readAt: item.readAt ?? readAt } : item);
+    setNotifications(notificationsRef.current);
+    if (wasUnread) setUnreadNotificationCount((count) => Math.max(0, count - 1));
+    setLiveNotification((toast) => (toast?.notification?.id === notificationId ? null : toast));
   }, []);
 
   const markAllNotificationsRead = useCallback(async () => {
     const generation = notificationsGeneration.current;
-    try {
-      await notificationService.markAllNotificationsRead();
-      if (generation === notificationsGeneration.current) {
-        const readAt = new Date().toISOString();
-        setNotifications((current) => current.map((item) => item.readAt ? item : { ...item, readAt }));
-        setUnreadNotificationCount(0);
-        setNotificationsError(null);
-      }
-    } catch (error) {
-      if (generation === notificationsGeneration.current) {
-        setNotificationsError(error instanceof Error ? error.message : 'Notifications could not be updated.');
-      }
-    }
-  }, []);
+    await notificationService.markAllNotificationsRead();
+    if (generation !== notificationsGeneration.current) return;
+    const readAt = new Date().toISOString();
+    notificationsRef.current = notificationsRef.current.map((item) => item.readAt ? item : { ...item, readAt });
+    setNotifications(notificationsRef.current);
+    setUnreadNotificationCount(0);
+    setLiveNotification(null);
+    // Reconcile server read timestamps and anything that arrived meanwhile.
+    refreshNotifications({ quiet: true });
+  }, [refreshNotifications]);
 
   useEffect(() => {
     let subjectId = readAuthSession()?.user?.id ?? null;
     const clearNotifications = () => {
       notificationsGeneration.current += 1;
       notificationsLoadSequence.current += 1;
+      notificationsRef.current = [];
       setNotifications([]);
       setUnreadNotificationCount(0);
+      setNotificationsLoaded(false);
       setNotificationsError(null);
       setNotificationsLoading(false);
     };
@@ -130,9 +159,11 @@ function AppState({ children }) {
       const nextSubjectId = session?.user?.id ?? null;
       if (nextSubjectId === subjectId) return;
       subjectId = nextSubjectId;
-      notificationsGeneration.current += 1;
+      // A different subject never inherits the previous list, baseline or toast.
+      clearNotifications();
+      notificationDetector.current.reset();
+      setLiveNotification(null);
       if (nextSubjectId) refreshNotifications();
-      else clearNotifications();
     };
     const unsubscribe = onAuthSessionChange(syncNotifications);
     if (subjectId) refreshNotifications();
@@ -142,6 +173,21 @@ function AppState({ children }) {
       unsubscribe();
     };
   }, [refreshNotifications]);
+
+  // REST fallback for notification events that are not broadcast on the alert
+  // stream (for example case assignment). Visible tabs only; one small request.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible' && readAuthSession()?.access_token) refreshNotifications({ quiet: true });
+    }, NOTIFICATION_POLL_MS);
+    return () => clearInterval(timer);
+  }, [refreshNotifications]);
+
+  useEffect(() => {
+    if (typeof realtimeService.onStateChange !== 'function') return undefined;
+    setRealtimeState(realtimeService.getState?.() ?? null);
+    return realtimeService.onStateChange((state) => setRealtimeState(state));
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -217,6 +263,7 @@ function AppState({ children }) {
     let controller = null;
     let loading = false;
     let rerun = false;
+    let hasSnapshot = false;
 
     async function reconcileAlerts() {
       if (loading) {
@@ -227,17 +274,20 @@ function AppState({ children }) {
       do {
         rerun = false;
         controller = new AbortController();
-        setAlertsLoading(true);
-        setAlertsError(null);
+        // Background reconciles keep the current snapshot on screen.
+        if (!hasSnapshot) setAlertsLoading(true);
         try {
           const result = await alertsService.list({ query: { page: 1, page_size: 10 }, signal: controller.signal });
           if (!active) return;
           // Replace the snapshot: this also removes alerts that are no longer
           // visible after a role, team, or assignment change.
+          hasSnapshot = true;
           setAlerts(result.items);
+          setAlertsError(null);
           setLastUpdated(new Date().toISOString());
         } catch (error) {
           if (!active || controller.signal.aborted) return;
+          hasSnapshot = false;
           setAlerts([]);
           setAlertsError(error instanceof Error ? error.message : 'Alerts could not be loaded.');
         } finally {
@@ -248,11 +298,6 @@ function AppState({ children }) {
     }
 
     reconcileAlertsRef.current = reconcileAlerts;
-    const unsubscribe = realtimeService.onMessage((event) => {
-      if (event.type === 'alerts.changed' || event.type === 'alerts.catch_up') {
-        refreshApplicationData();
-      }
-    });
     realtimeService.connect();
     reconcileAlerts();
 
@@ -260,22 +305,38 @@ function AppState({ children }) {
       active = false;
       controller?.abort();
       reconcileAlertsRef.current = null;
-      unsubscribe();
       realtimeService.disconnect();
     };
   }, []);
+
+  // The socket is an invalidation signal only: its payload is never read as
+  // data. Alert changes can also change Auditor transaction scope, so mounted
+  // authoritative views reconcile through REST. Bursts (including reconnect
+  // catch-up and tab focus) collapse into one immediate and one trailing run.
+  useEffect(() => {
+    const live = createInvalidationCoalescer(() => {
+      setLiveRevision((value) => value + 1);
+      refreshApplicationData();
+    });
+    const unsubscribe = realtimeService.onMessage((event) => {
+      if (event?.type === 'alerts.changed' || event?.type === 'alerts.catch_up') live.trigger();
+    });
+    const refreshVisible = () => { if (document.visibilityState === 'visible') live.trigger(); };
+    window.addEventListener('focus', refreshVisible);
+    return () => {
+      live.cancel();
+      unsubscribe();
+      window.removeEventListener('focus', refreshVisible);
+    };
+  }, [refreshApplicationData]);
   useEffect(() => {
     if (dataRevision > 0) {
       reconcileAlertsRef.current?.();
-      refreshNotifications();
+      // Existing items stay visible; new authoritative records are detected
+      // against the baseline inside refreshNotifications.
+      refreshNotifications({ quiet: true });
     }
   }, [dataRevision, refreshNotifications]);
-
-  useEffect(() => {
-    const refreshVisible = () => { if (document.visibilityState === 'visible') refreshApplicationData(); };
-    window.addEventListener('focus', refreshVisible);
-    return () => window.removeEventListener('focus', refreshVisible);
-  }, [refreshApplicationData]);
 
   const markAlertReviewed = useCallback(async (transactionId, status = 'REVIEWED', note = null, linkedAlert = null) => {
     const alert = alerts.find(
@@ -356,6 +417,12 @@ function AppState({ children }) {
       unreadNotificationCount,
       notificationsLoading,
       notificationsError,
+      notificationsLoaded,
+      liveNotification,
+      dismissLiveNotification,
+      notificationPulse,
+      liveRevision,
+      realtimeState,
       dataRevision,
       refreshApplicationData,
       lastUpdated,
@@ -390,6 +457,12 @@ function AppState({ children }) {
       unreadNotificationCount,
       notificationsLoading,
       notificationsError,
+      notificationsLoaded,
+      liveNotification,
+      dismissLiveNotification,
+      notificationPulse,
+      liveRevision,
+      realtimeState,
       dataRevision,
       refreshApplicationData,
       lastUpdated,

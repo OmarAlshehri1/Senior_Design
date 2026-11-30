@@ -7,7 +7,9 @@ import { displayValue, riskStatusPillClass } from './statusUtils';
 import { getAlertRiskLevel, getAlertRuleLabels } from '../utils/alerts';
 import { ActionMenu } from './ui/Overlays.jsx';
 
-export default function AlertsTable({ alerts, alertOwnerId, onMarkReviewed, reviewing = false, canAssign = false, onAssign, canEscalateToCase = false, onCreateCase }) {
+const NO_IDS = Object.freeze(new Set());
+
+export default function AlertsTable({ alerts, alertOwnerId, arrivedIds = NO_IDS, focusedId = null, onMarkReviewed, reviewing = false, canAssign = false, onAssign, canEscalateToCase = false, onCreateCase }) {
   const navigate = useNavigate();
 
   const openTransaction = (transactionId, alert) => navigate(`/transactions/${transactionId}`, { state: { alert, alertOwnerId } });
@@ -32,11 +34,14 @@ export default function AlertsTable({ alerts, alertOwnerId, onMarkReviewed, revi
             const isReviewed = alert?.status === 'Reviewed';
             const statusLabel = isReviewed ? 'Reviewed' : alert?.status === 'Active' ? 'Active' : 'Unavailable';
             const ruleLabels = getAlertRuleLabels(alert?.ruleKeys);
+            const assignedToViewer = Boolean(alertOwnerId) && alert.assignment?.assigneeId === alertOwnerId;
+            const rowClass = [canOpenTransaction && 'clickable', arrivedIds.has(alert?.id) && 'row-arrived', focusedId && alert?.id === focusedId && 'row-focused']
+              .filter(Boolean).join(' ') || undefined;
 
             return (
               <tr
                 key={alert?.id ?? `${alert?.transactionId}-${alert?.timestamp}`}
-                className={canOpenTransaction ? 'clickable' : undefined}
+                className={rowClass}
                 role={canOpenTransaction ? 'link' : undefined}
                 tabIndex={canOpenTransaction ? 0 : undefined}
                 aria-label={canOpenTransaction
@@ -55,8 +60,11 @@ export default function AlertsTable({ alerts, alertOwnerId, onMarkReviewed, revi
                 </td>
                 <td data-label="Transaction"><span className="cell-primary truncate" title={alert?.vendor}>{displayValue(alert?.vendor, '—')}</span><span className="secondary-metadata"><TransactionReference value={alert?.transactionId} /></span></td>
                 <td data-label="Risk"><span className={riskStatusPillClass(riskLevel)}>{riskLevel}</span>{Number.isFinite(alert?.riskScore) && <span className="secondary-metadata">Score {alert.riskScore}</span>}</td>
-                <td data-label="Status"><span className={`badge ${isReviewed ? 'badge-low' : statusLabel === 'Active' ? 'badge-info' : 'badge-neutral'}`}>{statusLabel}</span></td>
-                <td data-label="Assigned to">{alert.assignment?.assigneeName ?? <span className="muted">Unassigned</span>}</td>
+                <td data-label="Status"><span className={`badge ${isReviewed ? 'badge-low' : statusLabel === 'Active' ? 'badge-info' : 'badge-neutral'}`}>{statusLabel}</span>
+                  {arrivedIds.has(alert?.id) && <span className="alert-new-label">New</span>}</td>
+                <td data-label="Assigned to">{alert.assignment?.assigneeName
+                  ? <span className="alert-assignee">{alert.assignment.assigneeName}{assignedToViewer && <span className="badge badge-info alert-assignee-you">You</span>}</span>
+                  : <span className="muted">Unassigned</span>}</td>
                 <td data-label="Raised"><DateTime value={alert?.timestamp} compact /></td>
                 <td className="cell-actions" data-label="Actions">
                   <div className="row-actions">
