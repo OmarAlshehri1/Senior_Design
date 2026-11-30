@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppContext from './contextStore';
-import { currentDataSource } from '../data/dataSource';
 import { deriveDashboardSummary } from '../utils/dashboard';
-import { getRiskLevel, RISK_LEVELS } from '../utils/risk';
 import { EMPTY_TRANSACTION_FILTERS, findTransactionById } from '../utils/transactions';
 import { alertsService } from '../services/alertsService';
 import { realtimeService } from '../services/realtimeService';
@@ -10,60 +8,10 @@ import { transactionsService } from '../services/transactionsService';
 import { notificationService } from '../notifications/notificationService.js';
 import { onAuthSessionChange, readAuthSession } from '../auth/authSession.js';
 
-let nextTxNumber = 10497;
-let nextAlertNumber = 7;
 const DEFAULT_TRANSACTIONS_PAGE_SIZE = 10;
-const {
-  buildRuleResults,
-  initialAlerts,
-  initialTransactions,
-  vendors,
-} = currentDataSource;
-
-const simulationScenarios = [
-  {
-    amount: 3200,
-    failedRule: null,
-    ruleScore: 24,
-    aiScore: 18,
-    riskScore: 22,
-    explanation: 'All recorded rule results are marked Passed for this test transaction.',
-    riskExplanation: 'No failed audit rules are recorded, and the transaction remains within the recorded low-risk range.',
-  },
-  {
-    amount: 14500,
-    failedRule: 'approvalLimit',
-    ruleScore: 68,
-    aiScore: 48,
-    riskScore: 60,
-    explanation: 'Approval Limit is marked Failed for this test transaction.',
-    riskExplanation: 'The recorded risk score reflects an approval-limit exception that requires auditor review.',
-  },
-  {
-    amount: 18750,
-    failedRule: 'duplicatePayment',
-    ruleScore: 90,
-    aiScore: 80,
-    riskScore: 86,
-    explanation: 'Duplicate Payment is marked Failed and the test transaction is High Risk.',
-    riskExplanation: 'The recorded risk score is supported by a possible duplicate payment and elevated transaction signals.',
-  },
-];
-
-function formatDate(date) {
-  return new Intl.DateTimeFormat('en-US', { dateStyle: 'long' }).format(date);
-}
-
-function formatTime(date) {
-  return new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date);
-}
 
 export function AppProvider({ children }) {
-  const [transactions, setTransactions] = useState(initialTransactions);
+  const [transactions, setTransactions] = useState([]);
   const [transactionsLoading, setTransactionsLoading] = useState(true);
   const [transactionsError, setTransactionsError] = useState(null);
   const [transactionsTotal, setTransactionsTotal] = useState(0);
@@ -73,7 +21,7 @@ export function AppProvider({ children }) {
   const [transactionsSortBy, setTransactionsSortBy] = useState('newest');
   const [transactionsFilters, setTransactionsFilters] = useState(EMPTY_TRANSACTION_FILTERS);
   const [transactionFilterOptions, setTransactionFilterOptions] = useState({ status: 'loading', value: null });
-  const [alerts, setAlerts] = useState(initialAlerts);
+  const [alerts, setAlerts] = useState([]);
   const [alertsLoading, setAlertsLoading] = useState(true);
   const [alertsError, setAlertsError] = useState(null);
   const [notification, setNotification] = useState(null);
@@ -83,9 +31,10 @@ export function AppProvider({ children }) {
   const [notificationsError, setNotificationsError] = useState(null);
   const notificationsGeneration = useRef(0);
   const notificationsLoadSequence = useRef(0);
-  const [simulating, setSimulating] = useState(false);
+  const reconcileAlertsRef = useRef(null);
+  const [dataRevision, setDataRevision] = useState(0);
+  const refreshApplicationData = useCallback(() => setDataRevision((value) => value + 1), []);
   const [lastUpdated, setLastUpdated] = useState(null);
-  const [lastSimulatedTransactionId, setLastSimulatedTransactionId] = useState(null);
 
   const showNotification = useCallback((message, type = 'success') => {
     const key = Date.now();
@@ -244,6 +193,7 @@ export function AppProvider({ children }) {
     transactionsSearch,
     transactionsSortBy,
     transactionsFilters,
+    dataRevision,
   ]);
 
   useEffect(() => {
@@ -252,7 +202,7 @@ export function AppProvider({ children }) {
       .then((value) => setTransactionFilterOptions({ status: 'success', value }))
       .catch(() => { if (!controller.signal.aborted) setTransactionFilterOptions({ status: 'error', value: null }); });
     return () => controller.abort();
-  }, []);
+  }, [dataRevision]);
 
   useEffect(() => {
     let active = true;
@@ -288,6 +238,7 @@ export function AppProvider({ children }) {
       loading = false;
     }
 
+    reconcileAlertsRef.current = reconcileAlerts;
     const unsubscribe = realtimeService.onMessage((event) => {
       if (event.type === 'alerts.changed' || event.type === 'alerts.catch_up') {
         reconcileAlerts();
@@ -300,10 +251,18 @@ export function AppProvider({ children }) {
     return () => {
       active = false;
       controller?.abort();
+      reconcileAlertsRef.current = null;
       unsubscribe();
       realtimeService.disconnect();
     };
   }, []);
+  useEffect(() => {
+    if (dataRevision > 0) {
+      reconcileAlertsRef.current?.();
+      refreshNotifications();
+    }
+  }, [dataRevision, refreshNotifications]);
+
   const markAlertReviewed = useCallback(async (transactionId, status = 'REVIEWED', note = null, linkedAlert = null) => {
     const alert = alerts.find(
       (item) => item.transactionId === transactionId
@@ -338,87 +297,6 @@ export function AppProvider({ children }) {
       status: assignment.status ?? null,
     } : null } : alert));
   }, []);
-
-  const simulateNewTransaction = useCallback(() => {
-    if (simulating) return;
-    setSimulating(true);
-
-    const transactionNumber = nextTxNumber++;
-    const scenario = simulationScenarios[(transactionNumber - 10497) % simulationScenarios.length];
-    const vendor = vendors[Math.floor(Math.random() * vendors.length)];
-    const id = `TX-${transactionNumber}`;
-    const now = new Date();
-    const timestamp = now.toISOString();
-    const time = formatTime(now);
-
-    const pendingTransaction = {
-      id,
-      timestamp,
-      vendor: vendor.name,
-      category: vendor.category,
-      amount: scenario.amount,
-      currency: 'SAR',
-      date: formatDate(now),
-      time,
-      ruleStatus: 'Processing',
-      ruleScore: null,
-      aiScore: null,
-      riskScore: null,
-      rules: null,
-      processing: true,
-    };
-
-    setTransactions((previous) => [pendingTransaction, ...previous]);
-    setLastSimulatedTransactionId(id);
-    setLastUpdated(timestamp);
-    showNotification('Adding a test transaction...', 'info');
-
-    setTimeout(() => {
-      const riskLevel = getRiskLevel(scenario.riskScore);
-      const createsAlert = riskLevel === RISK_LEVELS.HIGH;
-      const finishedAt = new Date();
-
-      const finishedTransaction = {
-        ...pendingTransaction,
-        ruleStatus: scenario.failedRule ? 'Review' : 'Passed',
-        ruleScore: scenario.ruleScore,
-        aiScore: scenario.aiScore,
-        riskScore: scenario.riskScore,
-        processing: false,
-        rules: buildRuleResults(scenario.failedRule),
-        aiStatus: scenario.aiScore >= 50 ? 'Elevated Anomaly Score' : 'Routine Anomaly Score',
-        aiExplanation: scenario.aiScore >= 50
-          ? 'The transaction shows elevated anomaly indicators compared with the current activity baseline.'
-          : 'The transaction is broadly consistent with the current activity baseline.',
-        riskExplanation: scenario.riskExplanation,
-        dataQuality: { status: 'Complete', missingFields: [] },
-      };
-
-      setTransactions((previous) => previous.map((transaction) => (
-        transaction.id === id ? finishedTransaction : transaction
-      )));
-
-      if (createsAlert) {
-        const newAlert = {
-          id: `AL-${nextAlertNumber++}`,
-          transactionId: id,
-          timestamp: finishedAt.toISOString(),
-          title: 'Duplicate Payment Detected',
-          description: 'Possible duplicate payment detected for the same vendor and amount.',
-          time: formatTime(finishedAt),
-          severity: riskLevel.replace(' Risk', ''),
-          riskScore: scenario.riskScore,
-          status: 'Active',
-          reason: scenario.explanation,
-        };
-        setAlerts((previous) => [newAlert, ...previous]);
-      }
-
-      setSimulating(false);
-      setLastUpdated(finishedAt.toISOString());
-      showNotification('Test transaction added.', 'success');
-    }, 1000);
-  }, [simulating, showNotification]);
 
   const getTransaction = useCallback(
     (id) => findTransactionById(transactions, id),
@@ -463,16 +341,15 @@ export function AppProvider({ children }) {
       unreadNotificationCount,
       notificationsLoading,
       notificationsError,
-      simulating,
+      dataRevision,
+      refreshApplicationData,
       lastUpdated,
-      lastSimulatedTransactionId,
       showNotification,
       refreshNotifications,
       markNotificationRead,
       markAllNotificationsRead,
       markAlertReviewed,
       setAlertAssignment,
-      simulateNewTransaction,
       getTransaction,
       getAlertForTransaction,
     }),
@@ -498,16 +375,15 @@ export function AppProvider({ children }) {
       unreadNotificationCount,
       notificationsLoading,
       notificationsError,
-      simulating,
+      dataRevision,
+      refreshApplicationData,
       lastUpdated,
-      lastSimulatedTransactionId,
       showNotification,
       refreshNotifications,
       markNotificationRead,
       markAllNotificationsRead,
       markAlertReviewed,
       setAlertAssignment,
-      simulateNewTransaction,
       getTransaction,
       getAlertForTransaction,
     ]

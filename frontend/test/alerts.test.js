@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { initialAlerts, initialTransactions } from '../src/data/mockData.js';
+import { initialAlerts, initialTransactions } from './fixtures/legacyTransactions.js';
 import { getRiskLevel } from '../src/utils/risk.js';
 import {
   ALERT_SORT_OPTIONS,

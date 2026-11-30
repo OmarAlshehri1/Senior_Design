@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { AUDIT_RULES } from '../src/data/auditRules.js';
-import { initialAlerts, initialTransactions } from '../src/data/mockData.js';
+import { initialAlerts, initialTransactions } from './fixtures/legacyTransactions.js';
 import { deriveDashboardSummary } from '../src/utils/dashboard.js';
 import { getRiskLevel } from '../src/utils/risk.js';
 import {

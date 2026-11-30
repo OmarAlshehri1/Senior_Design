@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import useApp from '../context/useApp';
 import SummaryCards from '../components/SummaryCards';
@@ -16,17 +16,9 @@ import { PRESENTATION_FEATURES } from '../config/presentation.js';
 import { Badge, PageHeader, Panel } from '../components/ui/Layout.jsx';
 import { SelectField } from '../components/ui/Filters.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/RequestStateView.jsx';
+import LiveTransactionDialog from '../components/LiveTransactionDialog.jsx';
+import { canRunLiveTransaction } from '../services/liveTransaction.js';
 import { ArrowRightIcon } from '../components/icons.jsx';
-
-// PRESENTATION-ONLY IN-MEMORY UI FIXTURES.
-// NEVER PERSIST OR SEND TO THE API.
-const TEMPORARY_TRANSACTIONS = [
-  { id: 'TR-A7F21C8D', vendor: 'Al Noor Trading', category: 'Office Supplies', amount: 4850, currency: 'SAR', riskLevel: 'Medium Risk' },
-  { id: 'TR-C91E42A6', vendor: 'Riyadh Supplies Co.', category: 'Inventory', amount: 12750, currency: 'SAR', riskLevel: 'Low Risk' },
-  { id: 'TR-F42B81D3', vendor: 'Gulf Retail Services', category: 'Services', amount: 28400, currency: 'SAR', riskLevel: 'High Risk' },
-  { id: 'TR-B83D16E4', vendor: 'Najd Logistics', category: 'Transport', amount: 6320, currency: 'SAR', riskLevel: 'Low Risk' },
-  { id: 'TR-E16C93A2', vendor: 'Al Waha Equipment', category: 'Equipment', amount: 18900, currency: 'SAR', riskLevel: 'Medium Risk' },
-];
 
 export default function Dashboard() {
   const { effectiveRole } = useAuthorization();
@@ -39,27 +31,8 @@ export default function Dashboard() {
   const [recentLoading, setRecentLoading] = useState(true);
   const [recentError, setRecentError] = useState('');
   const [summaryRequest, setSummaryRequest] = useState(0);
-  const [temporaryTransactions, setTemporaryTransactions] = useState([]);
-  const [processing, setProcessing] = useState(false);
-  const temporaryTimer = useRef(null);
-  const fixtureIndex = useRef(0);
-  useEffect(() => {
-    setTemporaryTransactions([]);
-    setProcessing(false);
-    fixtureIndex.current = 0;
-    return () => { clearTimeout(temporaryTimer.current); temporaryTimer.current = null; };
-  }, [effectiveRole]);
-  const addTemporaryTransaction = () => {
-    if (temporaryTimer.current !== null) return;
-    setProcessing(true);
-    temporaryTimer.current = setTimeout(() => {
-      const transaction = TEMPORARY_TRANSACTIONS[fixtureIndex.current % TEMPORARY_TRANSACTIONS.length];
-      fixtureIndex.current += 1;
-      setTemporaryTransactions((current) => [transaction, ...current].slice(0, 5));
-      setProcessing(false);
-      temporaryTimer.current = null;
-    }, 900);
-  };
+  const [liveOpen, setLiveOpen] = useState(false);
+  const { dataRevision = 0, refreshApplicationData } = useApp();
   useEffect(() => {
     let active = true;
     setSummaryError(null);
@@ -67,7 +40,7 @@ export default function Dashboard() {
       if (active) setSummaryError(reason instanceof Error ? reason.message : 'Dashboard summary is unavailable.');
     });
     return () => { active = false; };
-  }, [summaryRequest]);
+  }, [summaryRequest, dataRevision]);
   const {
     transactions,
     alerts,
@@ -84,7 +57,7 @@ export default function Dashboard() {
       if (!controller.signal.aborted) { setCategoryTotals(null); setCategoryError(reason.message); }
     });
     return () => controller.abort();
-  }, [lastUpdated, effectiveRole, summaryRequest]);
+  }, [lastUpdated, effectiveRole, summaryRequest, dataRevision]);
   useEffect(() => {
     const controller = new AbortController();
     setRecentLoading(true);
@@ -98,7 +71,7 @@ export default function Dashboard() {
       if (!controller.signal.aborted) setRecentError(reason.message);
     }).finally(() => { if (!controller.signal.aborted) setRecentLoading(false); });
     return () => controller.abort();
-  }, [category, lastUpdated, effectiveRole, summaryRequest]);
+  }, [category, lastUpdated, effectiveRole, summaryRequest, dataRevision]);
   const currentSummary = authoritative?.summary;
   const currentCounts = authoritative?.riskCounts;
   const currentOverview = authoritative?.riskOverview;
@@ -130,9 +103,8 @@ export default function Dashboard() {
       </div>
 
       <div className="dashboard-recent-section">
-        <button type="button" className="btn btn-secondary" onClick={addTemporaryTransaction} disabled={processing} aria-busy={processing}>
-          {processing ? 'Processing...' : 'Real-time test'}
-        </button>
+        {canRunLiveTransaction(effectiveRole) && <button type="button" className="btn btn-primary" onClick={() => setLiveOpen(true)}>Run live transaction</button>}
+        {canRunLiveTransaction(effectiveRole) && liveOpen && <LiveTransactionDialog onClose={() => setLiveOpen(false)} onCreated={refreshApplicationData} alerts={alerts} />}
         <Panel id="recent-transactions-heading" title="Recent transactions" description="Latest evaluated payments." flush
         actions={<Link className="text-link" to="/transactions">View transactions<ArrowRightIcon aria-hidden="true" /></Link>}>
         <div className="dashboard-recent-toolbar">
@@ -140,11 +112,9 @@ export default function Dashboard() {
             options={[{ value: '', label: 'All categories' }, ...categories.map((item) => ({ value: item.key, label: item.name }))]} />
           <p>Up to six recent transactions in the selected category.</p>
         </div>
-        {temporaryTransactions.length > 0 && (recentLoading || recentError || recentTransactions.length === 0) &&
-          <RecentTransactionsTable transactions={[]} temporaryTransactions={temporaryTransactions} />}
         <RecentCollectionState loading={recentLoading} error={recentError}
           empty={recentTransactions.length === 0} label="recent transactions" onRetry={() => setSummaryRequest((value) => value + 1)}>
-          <RecentTransactionsTable transactions={recentTransactions} temporaryTransactions={temporaryTransactions} />
+          <RecentTransactionsTable transactions={recentTransactions} />
         </RecentCollectionState>
         </Panel>
       </div>

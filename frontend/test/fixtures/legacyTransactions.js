@@ -1,6 +1,6 @@
-import { getRiskLevel } from '../utils/risk.js';
-import { sortNewestFirst } from '../utils/transactions.js';
-import { AUDIT_RULES } from './auditRules.js';
+import { getRiskLevel } from '../../src/utils/risk.js';
+import { sortNewestFirst } from '../../src/utils/transactions.js';
+import { AUDIT_RULES } from '../../src/data/auditRules.js';
 
 // Frontend-only fixtures. No audit engine or machine-learning model runs here.
 export const vendors = [

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { displayValue, formatAmount, formatScore } from '../src/components/statusUtils.js';
-import { initialTransactions } from '../src/data/mockData.js';
+import { initialTransactions } from './fixtures/legacyTransactions.js';
 import {
   AUDIT_RULE_DEFINITIONS,
   TRANSACTION_SORT_OPTIONS,

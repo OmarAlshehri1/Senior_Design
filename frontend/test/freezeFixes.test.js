@@ -2,15 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-test('Dashboard presentation demo cannot call the former shared transaction simulation or persistence', async () => {
+test('Dashboard uses the live transaction dialog and removes the former fixture', async () => {
   const source = await readFile(
     new URL('../src/pages/Dashboard.jsx', import.meta.url),
     'utf8'
   );
 
-  assert.match(source, /Real-time test/);
-  assert.match(source, /PRESENTATION-ONLY IN-MEMORY UI FIXTURES\./);
-  assert.match(source, /NEVER PERSIST OR SEND TO THE API\./);
+  assert.match(source, /Run live transaction/);
+  assert.match(source, /canRunLiveTransaction\(effectiveRole\)/);
+  assert.match(source, /LiveTransactionDialog/);
+  assert.doesNotMatch(source, /TEMPORARY_TRANSACTIONS|temporaryTimer|900|Real-time test/);
   assert.doesNotMatch(source, /simulateNewTransaction|localStorage|sessionStorage|\.post\(|\.patch\(|\.put\(/);
 });
 

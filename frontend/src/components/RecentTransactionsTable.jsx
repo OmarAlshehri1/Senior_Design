@@ -5,7 +5,7 @@ import { ChevronRightIcon } from './icons.jsx';
 import TransactionReference from './TransactionReference.jsx';
 import { transactionReference } from '../utils/presentation.js';
 
-export default function RecentTransactionsTable({ transactions, highlightId, temporaryTransactions = [] }) {
+export default function RecentTransactionsTable({ transactions, highlightId }) {
   const navigate = useNavigate();
 
   const openTransaction = (id) => navigate(`/transactions/${id}`);
@@ -26,19 +26,18 @@ export default function RecentTransactionsTable({ transactions, highlightId, tem
           </tr>
         </thead>
         <tbody>
-          {[...temporaryTransactions, ...transactions].map((transaction, index) => {
-            const isTemporary = index < temporaryTransactions.length;
+          {transactions.map((transaction) => {
             const riskLevel = getTransactionRiskLevel(transaction) ?? (transaction.processing ? 'Processing' : 'Not available');
 
             return (
               <tr
-                key={isTemporary ? `temporary:${transaction.id}` : transaction.id}
-                className={isTemporary ? `dashboard-temporary-row${index === 0 ? ' row-enter' : ''}` : `clickable${transaction.id === highlightId ? ' row-new' : ''}`}
-                role={isTemporary ? undefined : 'link'}
-                tabIndex={isTemporary ? undefined : 0}
-                aria-label={`${isTemporary ? 'Transaction' : 'View transaction'} ${transactionReference(transaction.id)}, ${riskLevel}`}
-                onClick={isTemporary ? undefined : () => openTransaction(transaction.id)}
-                onKeyDown={isTemporary ? undefined : (event) => handleRowKeyDown(event, transaction.id)}
+                key={transaction.id}
+                className={`clickable${transaction.id === highlightId ? ' row-new' : ''}`}
+                role="link"
+                tabIndex={0}
+                aria-label={`View transaction ${transactionReference(transaction.id)}, ${riskLevel}`}
+                onClick={() => openTransaction(transaction.id)}
+                onKeyDown={(event) => handleRowKeyDown(event, transaction.id)}
               >
                 <td data-label="Transaction"><TransactionReference value={transaction.id} /></td>
                 <td data-label="Vendor"><span className="truncate" title={transaction.vendor}>{transaction.vendor}</span></td>
