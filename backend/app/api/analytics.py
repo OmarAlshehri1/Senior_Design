@@ -1,3 +1,4 @@
+from app.services.private_response import private_response
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -6,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 from app.repositories import analytics, identity
 from app.services.identity import get_current_user, require_roles
 
-router = APIRouter(tags=["analytics"], dependencies=[Depends(get_current_user)])
+router = APIRouter(tags=["analytics"], dependencies=[Depends(get_current_user), Depends(private_response)])
 AllowedRoles = Depends(require_roles("AUDITOR", "SUPERVISOR", "ADMIN"))
 
 
@@ -32,7 +33,7 @@ async def get_dashboard_categories(user: dict = Depends(get_current_user)):
     return await _call(analytics.get_dashboard_categories, actor_id=user['id'])
 
 
-@router.get("/analytics", dependencies=[AllowedRoles])
+@router.get("/analytics", dependencies=[Depends(require_roles("SUPERVISOR", "ADMIN"))])
 async def get_analytics(
     period: Literal["7_DAYS", "30_DAYS", "90_DAYS"] = Query(default="30_DAYS"),
     user: dict = Depends(get_current_user),

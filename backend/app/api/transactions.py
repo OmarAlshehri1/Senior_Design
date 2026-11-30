@@ -1,7 +1,9 @@
+from app.services.private_response import private_response
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.services.identity import get_current_user, require_roles
+from app.repositories import auditor_transactions, identity
 from starlette.concurrency import run_in_threadpool
 from typing import Literal
 
@@ -76,7 +78,7 @@ def _get_anomaly_model() -> AnomalyScoringModel:
 router = APIRouter(
     prefix="/transactions",
     tags=["transactions"],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(get_current_user), Depends(private_response)],
 )
 
 
@@ -97,6 +99,7 @@ async def get_transactions(
     rule_status: Literal["passed", "review"] | None = Query(default=None),
     category: str | None = Query(default=None, min_length=1, max_length=120),
     uncategorized: bool = Query(default=False),
+    user: dict = Depends(get_current_user),
 ) -> dict[str, object]:
     if category is not None and uncategorized:
         raise HTTPException(status_code=422, detail="Select a category or uncategorized transactions, not both.")
@@ -108,13 +111,16 @@ async def get_transactions(
         filters["uncategorized"] = True
     try:
         transactions, total = await run_in_threadpool(
-            list_transactions,
+            auditor_transactions.list_transactions if user["role"] == "AUDITOR" else list_transactions,
+            **({"actor_id": user["id"]} if user["role"] == "AUDITOR" else {}),
             page=page,
             page_size=page_size,
             search=search,
             sort_by=sort_by,
             **filters,
         )
+    except identity.IdentityError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.code) from exc
     except TransactionFilterUnavailableError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -140,9 +146,13 @@ async def get_transactions(
 
 
 @router.get("/filter-options")
-async def get_transactions_filter_options() -> dict[str, object]:
+async def get_transactions_filter_options(user: dict = Depends(get_current_user)) -> dict[str, object]:
     try:
+        if user["role"] == "AUDITOR":
+            return await run_in_threadpool(auditor_transactions.filter_options, actor_id=user["id"])
         return await run_in_threadpool(get_transaction_filter_options)
+    except identity.IdentityError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.code) from exc
     except SupabaseConfigurationError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -158,12 +168,16 @@ async def get_transactions_filter_options() -> dict[str, object]:
 @router.get("/{transaction_id}")
 async def get_transaction(
     transaction_id: str,
+    user: dict = Depends(get_current_user),
 ) -> dict[str, object]:
     try:
         transaction = await run_in_threadpool(
-            get_transaction_by_id,
+            auditor_transactions.get_by_id if user["role"] == "AUDITOR" else get_transaction_by_id,
             transaction_id,
+            **({"actor_id": user["id"]} if user["role"] == "AUDITOR" else {}),
         )
+    except identity.IdentityError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.code) from exc
     except SupabaseConfigurationError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

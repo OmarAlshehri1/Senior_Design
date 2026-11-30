@@ -65,6 +65,13 @@ test('compact snapshots reconstruct full rules and source scoped contexts', asyn
 test('dashboards, analytics and alerts preserve role boundaries', async () => {
   for(const actor of actors) {
     const dashboard=await scalar('select public.get_dashboard_summary($1::uuid)',[actor]);
+    if(actor===actors[2]) {
+      assert.equal(dashboard.total_transactions,0);
+      assert.equal(dashboard.medium_risk_transactions,0);
+      await assert.rejects(scalar('select public.get_authoritative_analytics($1::uuid,7)',[actor]),/Assignment-scoped analytics unavailable/);
+      assert.equal((await scalar('select public.list_accessible_alerts($1::uuid,1,25)',[actor])).total,0);
+      continue;
+    }
     assert.equal(dashboard.total_transactions,2);
     assert.equal(dashboard.medium_risk_transactions,1);
     const analytics=await scalar('select public.get_authoritative_analytics($1::uuid,7)',[actor]);

@@ -215,6 +215,8 @@ const prepareReviewer = async () => {
 
 test('transaction reviews can reopen and append notes while audit history stays immutable', async () => {
   await prepareReviewer();
+  // Unassigned transaction review is a manager operation under Phase 3.
+  await db.query("update public.user_profiles set role='SUPERVISOR' where id=$1", [reviewerId]);
   await db.query("insert into public.transactions(id,completeness_status) values('REVIEW-TX','COMPLETE')");
   const record = (action, note = null) => db.query(
     "select public.record_review_action($1,'TRANSACTION','REVIEW-TX',$2,$3)", [reviewerId, action, note]);
@@ -233,6 +235,8 @@ test('transaction reviews can reopen and append notes while audit history stays 
 
 test('concurrent review transitions allow one winner and serialize alert reopen state', async () => {
   await prepareReviewer();
+  // Unassigned transaction review is a manager operation under Phase 3.
+  await db.query("update public.user_profiles set role='SUPERVISOR' where id=$1", [reviewerId]);
   await db.query("insert into public.transactions(id,completeness_status) values('REVIEW-RACE','COMPLETE')");
   const call = () => db.query("select public.record_review_action($1,'TRANSACTION','REVIEW-RACE','REVIEWED',null)", [reviewerId]);
   const outcomes = await Promise.allSettled([call(), call()]);
@@ -564,7 +568,7 @@ test('authoritative analytics use latest evaluation snapshots, explicit denomina
   await db.query("select public.record_alert_assignment($1,$2,'ASSIGNED',$3,null)", [teamUsers.supervisorA, alertId, teamUsers.auditorA]);
 
   const dashboard = (await db.query('select public.get_dashboard_summary($1) as value', [teamUsers.auditorA])).rows[0].value;
-  assert.equal(dashboard.total_transactions, before + 1);
+  assert.equal(dashboard.total_transactions, Number((await db.query('select count(*) n from public.auditor_transaction_rows($1)',[teamUsers.auditorA])).rows[0].n));
   assert.equal(dashboard.transactions_evaluated, dashboard.high_risk_transactions + dashboard.medium_risk_transactions + dashboard.low_risk_transactions);
   assert.ok(dashboard.transactions_evaluated >= 1);
   const scopedAlertCount = Number((await db.query("select count(*) as n from public.alerts a where a.status='ACTIVE' and public.can_access_team_alert($1,a.id)", [teamUsers.auditorA])).rows[0].n);
@@ -572,7 +576,8 @@ test('authoritative analytics use latest evaluation snapshots, explicit denomina
   const adminDashboard = (await db.query('select public.get_dashboard_summary($1) as value', [teamUsers.admin])).rows[0].value;
   const allActiveAlerts = Number((await db.query("select count(*) as n from public.alerts where status='ACTIVE'")).rows[0].n);
   assert.equal(adminDashboard.active_alerts, allActiveAlerts);
-  const analytics = (await db.query('select public.get_authoritative_analytics($1,7) as value', [teamUsers.auditorA])).rows[0].value;
+  await assert.rejects(db.query('select public.get_authoritative_analytics($1,7)', [teamUsers.auditorA]), /Assignment-scoped analytics unavailable/);
+  const analytics = (await db.query('select public.get_authoritative_analytics($1,7) as value', [teamUsers.admin])).rows[0].value;
   assert.equal(analytics.coverage.total_transactions, before + 1);
   assert.equal(analytics.coverage.fully_evaluated + analytics.coverage.partially_evaluated + analytics.coverage.not_evaluated, before + 1);
   assert.equal(analytics.coverage.coverage_percent, Math.round(analytics.coverage.evaluated_transactions / (before + 1) * 10000) / 100);
@@ -587,11 +592,11 @@ test('authoritative analytics use latest evaluation snapshots, explicit denomina
   assert.ok(analytics.rule_violation_trends.some(item => item.rule_key === 'segregation_of_duties' && item.violations === 1));
   assert.ok(analytics.rule_violation_trends.filter(item => item.rule_key === 'ghost_vendors').every(item => item.violations === 0), 'superseded evaluation results must not appear in coverage or trends');
   for (const period of [30, 90]) {
-    const extended = (await db.query('select public.get_authoritative_analytics($1,$2) as value', [teamUsers.auditorA, period])).rows[0].value;
+    const extended = (await db.query('select public.get_authoritative_analytics($1,$2) as value', [teamUsers.admin, period])).rows[0].value;
     assert.equal(extended.risk_trends.length, period);
     assert.equal(extended.rule_violation_trends.length, period * 5);
   }
-  await assert.rejects(db.query('select public.get_authoritative_analytics($1,14)', [teamUsers.auditorA]), /Unsupported analytics period/);
+  await assert.rejects(db.query('select public.get_authoritative_analytics($1,14)', [teamUsers.admin]), /Unsupported analytics period/);
   await assert.rejects(db.query('select public.get_dashboard_summary($1)', ['00000000-0000-4000-8000-000000000099']), /Active account required/);
 });
 

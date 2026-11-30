@@ -1,3 +1,4 @@
+from app.services.private_response import private_response
 from datetime import date
 from typing import Literal
 
@@ -10,7 +11,7 @@ from app.repositories.supabase_transactions import SupabaseConfigurationError
 from app.services.identity import get_current_user, require_roles
 
 
-router = APIRouter(tags=["accountability"], dependencies=[Depends(get_current_user)])
+router = APIRouter(tags=["accountability"], dependencies=[Depends(get_current_user), Depends(private_response)])
 ReviewerResource = Literal["TRANSACTION", "ALERT"]
 ReviewAction = Literal["REVIEWED", "REOPENED", "NOTE_ADDED"]
 

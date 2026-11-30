@@ -1349,6 +1349,18 @@ def list_transactions(
             "Supabase returned an invalid transaction collection."
         )
 
+    transactions = enrich_transaction_rows(payload)
+
+    total = _parse_total(
+        response.headers.get("content-range"),
+        len(transactions),
+    )
+
+    return transactions, total
+
+
+def enrich_transaction_rows(payload: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Enrich only the already-authorized database page; never expands the population."""
     transaction_ids = [
         row["id"]
         for row in payload
@@ -1464,12 +1476,7 @@ def list_transactions(
             )
         )
 
-    total = _parse_total(
-        response.headers.get("content-range"),
-        len(transactions),
-    )
-
-    return transactions, total
+    return transactions
 
 
 def get_transaction_by_id(

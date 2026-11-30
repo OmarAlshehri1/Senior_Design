@@ -1,3 +1,4 @@
+from app.services.private_response import private_response
 from typing import Literal
 from uuid import UUID
 
@@ -8,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from app.repositories import identity, vendors
 from app.services.identity import get_current_user, require_roles
 
-router = APIRouter(prefix="/vendors", tags=["vendors"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/vendors", tags=["vendors"], dependencies=[Depends(get_current_user), Depends(private_response)])
 
 
 class VendorRequest(BaseModel):

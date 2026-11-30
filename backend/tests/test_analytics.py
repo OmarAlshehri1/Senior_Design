@@ -17,7 +17,7 @@ def test_analytics_routes_require_authentication():
 
 def test_analytics_routes_bind_actor_and_validate_period(monkeypatch):
     actor_id = "00000000-0000-0000-0000-000000000111"
-    app.dependency_overrides[get_current_user] = lambda: {"id": actor_id, "role": "AUDITOR", "account_status": "ACTIVE"}
+    app.dependency_overrides[get_current_user] = lambda: {"id": actor_id, "role": "SUPERVISOR", "account_status": "ACTIVE"}
     calls = []
     monkeypatch.setattr("app.api.analytics.analytics.get_dashboard_summary", lambda **values: calls.append(("summary", values)) or {"total_transactions": 2})
     monkeypatch.setattr("app.api.analytics.analytics.get_dashboard_categories", lambda **values: calls.append(("categories", values)) or {"items": [], "total_transactions": 0})
