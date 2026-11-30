@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import useApp from '../context/useApp';
 import SummaryCards from '../components/SummaryCards';
 import DonutChart from '../components/DonutChart';
@@ -32,7 +32,14 @@ export default function Dashboard() {
   const [recentLoading, setRecentLoading] = useState(true);
   const [recentError, setRecentError] = useState('');
   const [summaryRequest, setSummaryRequest] = useState(0);
+  const location = useLocation();
+  const navigate = useNavigate();
   const [liveOpen, setLiveOpen] = useState(false);
+  useEffect(() => {
+    if (!location.state?.openLiveTransaction) return;
+    if (canRunLiveTransaction(effectiveRole)) setLiveOpen(true);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate, effectiveRole]);
   const { dataRevision = 0, refreshApplicationData } = useApp();
   useEffect(() => {
     let active = true;
