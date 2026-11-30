@@ -4,6 +4,9 @@ import { IMPORT_FIELDS, createImportMapping, restoreImportMapping } from '../ser
 import { ImportProgress, PreviewCounts, readable } from '../components/feed/FeedResults.jsx';
 import './feedReview.css';
 import './companyImports.css';
+import useAuthorization from '../auth/useAuthorization.js';
+import { useNavigate } from 'react-router-dom';
+import { useWorkspace } from '../workspace/WorkspaceProvider.jsx';
 
 const defaults = { decimal: '.', thousands: '', timeFormat: 'iso8601', currencies: '', actorNamespace: '', vendorNamespace: '' };
 const message = (e) => e.status === 409
@@ -12,6 +15,13 @@ const message = (e) => e.status === 409
     : e.message || 'The import service is unavailable. Try again.';
 
 export default function CompanyImports() {
+  const { effectiveRole } = useAuthorization();
+  // Feed Summary is a manager report; the backend enforces the same roles.
+  const canSummarize = ['ADMIN', 'SUPERVISOR'].includes(effectiveRole);
+  const navigate = useNavigate();
+  const { sources: workspaceSources, selectUploaded } = useWorkspace();
+  // Switching workspace is a view change only; imported evidence is never moved or deleted.
+  const openUploaded = (sourceId) => { selectUploaded(sourceId); navigate('/'); };
   const [available, setAvailable] = useState(null);
   const [limits, setLimits] = useState(null);
   const [sources, setSources] = useState([]);
@@ -190,7 +200,11 @@ export default function CompanyImports() {
             {!confirmed && <><label>Save mapping as (optional)<input maxLength={80} value={profileName} onChange={(e) => setProfileName(e.target.value)} disabled={!!busy} /></label>
               <button disabled={busy || preview.counts.REJECTED > 0 || preview.conflicts > 0} onClick={confirm}>{busy === 'Confirming…' ? busy : 'Confirm import'}</button></>}
           </section>}
-          {confirmed && <ImportProgress progress={progress} source={source} error={progressError} onRetry={() => setProgressRetry((n) => n + 1)} />}
+          {confirmed && <ImportProgress progress={progress} source={source} error={progressError} onRetry={() => setProgressRetry((n) => n + 1)} canSummarize={canSummarize} />}
+          {confirmed && workspaceSources.some((item) => item.id === source) && <section className="import-workspace-callout" aria-label="Use uploaded data">
+            <div><h2>Audit this upload</h2><p>Switch the Dashboard, Transactions, Exceptions and Reports to the records uploaded to {source}. Connected data is unchanged and one click away.</p></div>
+            <button type="button" className="btn btn-primary" onClick={() => openUploaded(source)}>Open in Uploaded Data</button>
+          </section>}
           <section aria-label="Import history"><h2>Recent imports</h2>
             {historyError ? <div role="alert">{historyError}<button onClick={() => setHistoryRetry((n) => n + 1)}>Retry history</button></div> : historyLoading ? <p role="status">Loading import history…</p> : history.items.length ? <ul>{history.items.map((item) => <li key={item.id}>{item.filename} — {item.confirmed_at ? `Confirmed: ${item.inserted ?? 'Unavailable'} new, ${item.duplicates ?? 'Unavailable'} reused` : 'Draft; not imported'}
               {item.confirmed_at && <button disabled={!!busy} onClick={() => {

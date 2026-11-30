@@ -1,3 +1,4 @@
+import { formatTimestamp } from '../utils/dateTime.js';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../services/apiClient.js';
 import { modelReviewSummary } from './paymentsModelReviewSummary.js';
@@ -100,7 +101,7 @@ export default function PaymentsModelReview() {
         <tbody>{item.fit_examples.map((row) => <tr key={row.record_id}><td>{row.record_id}</td><td>{row.source['CHECK DATE']}</td><td>{money(row.source.AMOUNT)}</td><td>{row.source['VOUCHER NUMBER'] || 'Missing'}</td></tr>)}</tbody>
       </table></div> : <p>No exact-name Fit history is available. This does not mean the vendor is unregistered.</p>}
       <ReviewForm key={`${item.case_id}-${item.review.version}`} item={item} onSave={save} saving={saving} />
-      {item.review.updated_at && <p>Last saved: {new Date(item.review.updated_at).toLocaleString()} · Version {item.review.version}</p>}
+      {item.review.updated_at && <p>Last saved: {formatTimestamp(item.review.updated_at, { seconds: false })} · Version {item.review.version}</p>}
     </>}
   </section>;
 }

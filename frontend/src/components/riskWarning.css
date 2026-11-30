@@ -1,0 +1,40 @@
+/* Page-top warning for confirmed MEDIUM/HIGH risk alerts. Sticky under the topbar. */
+.risk-warning {
+  position: sticky; top: calc(var(--topbar-height) + var(--space-2)); z-index: 30;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-4);
+  margin: var(--space-4) var(--page-gutter) 0; padding: var(--space-4) var(--space-5);
+  border: 1px solid; border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+  animation: risk-warning-in 220ms ease-out;
+}
+.risk-warning-high { background: var(--color-high); border-color: var(--color-high); color: #fff; box-shadow: 0 10px 28px rgba(183, 50, 50, 0.28); }
+.risk-warning-medium { background: var(--color-medium-soft); border-color: var(--color-medium-border); color: var(--color-text); box-shadow: var(--shadow-sm), inset 4px 0 0 var(--color-medium-chart); }
+.risk-warning-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-pill); }
+.risk-warning-high .risk-warning-icon { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.risk-warning-medium .risk-warning-icon { background: #fff; color: var(--color-medium); border: 1px solid var(--color-medium-border); }
+.risk-warning-copy { min-width: 0; }
+.risk-warning-copy p { margin: 0; }
+.risk-warning-eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font: var(--text-caption); }
+.risk-warning-severity { padding: 2px var(--space-2); border-radius: var(--radius-pill); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.risk-warning-high .risk-warning-severity { background: #fff; color: var(--color-high); }
+.risk-warning-medium .risk-warning-severity { background: var(--color-medium); color: #fff; }
+.risk-warning-high .risk-warning-eyebrow > span:last-child { color: rgba(255, 255, 255, 0.86); }
+.risk-warning-medium .risk-warning-eyebrow > span:last-child { color: var(--color-text-secondary); }
+.risk-warning-title { margin-top: var(--space-1) !important; font: 700 1.0625rem/1.35 var(--font-sans); overflow-wrap: anywhere; }
+.risk-warning-message { font: var(--text-body); overflow-wrap: anywhere; }
+.risk-warning-high .risk-warning-message, .risk-warning-high .risk-warning-more { color: rgba(255, 255, 255, 0.92); }
+.risk-warning-more { font: var(--text-caption); margin-top: var(--space-1) !important; }
+.risk-warning-actions { display: flex; gap: var(--space-2); }
+.risk-warning-actions .btn { min-height: 40px; white-space: nowrap; }
+.risk-warning-dismiss { display: inline-flex; align-items: center; gap: var(--space-1); }
+.risk-warning-high .risk-warning-review { background: #fff; border-color: #fff; color: var(--color-high); font-weight: 700; }
+.risk-warning-high .risk-warning-review:hover { background: var(--color-high-soft); }
+.risk-warning-high .risk-warning-dismiss { background: transparent; border-color: rgba(255, 255, 255, 0.6); color: #fff; }
+.risk-warning-high .risk-warning-dismiss:hover { background: rgba(255, 255, 255, 0.12); }
+.risk-warning-high :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@keyframes risk-warning-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .risk-warning { animation: none; } }
+@media (max-width: 767px) {
+  .risk-warning { grid-template-columns: auto minmax(0, 1fr); margin: var(--space-3) var(--space-3) 0; padding: var(--space-3) var(--space-4); }
+  .risk-warning-actions { grid-column: 1 / -1; }
+  .risk-warning-actions .btn { flex: 1; min-height: 44px; justify-content: center; }
+}

@@ -16,15 +16,24 @@ import {
   ActivityIcon,
   ScrollIcon,
   UserCogIcon,
+  GaugeIcon,
+  SparkIcon,
+  DocIcon,
+  ClipboardCheckIcon,
 } from './icons';
 import RolePreviewControl from '../auth/RolePreviewControl.jsx';
 import { NAVIGATION_GROUPS, getNavigationState } from '../auth/navigationConfig.js';
 import { APPLICATION_ROUTES } from '../auth/routeAccess.js';
 import useAuthorization from '../auth/useAuthorization.js';
+import { useWorkspace } from '../workspace/WorkspaceProvider.jsx';
+import { navigationLabel } from '../workspace/workspace.js';
 
 const NAVIGATION_ICONS = Object.freeze({
   dashboard: GridIcon,
-  analytics: ActivityIcon,
+  analytics: GaugeIcon,
+  'ai-model': SparkIcon,
+  imports: DocIcon,
+  'feed-review': ClipboardCheckIcon,
   transactions: ListIcon,
   alerts: AlertIcon,
   'audit-rules': CheckShieldIcon,
@@ -56,6 +65,8 @@ export default function Sidebar({ containerRef, closeButtonRef, isOpen, onClose 
     return () => controller.abort();
   }, [effectiveRole]);
   const navigationGroups = effectiveRole ? getNavigationState(effectiveRole) : NAVIGATION_GROUPS;
+  // In Uploaded data, Alerts shows feed exceptions and is named accordingly.
+  const { workspace } = useWorkspace();
 
   return (
     <aside ref={containerRef} tabIndex="-1" id="primary-navigation" className={`sidebar${isOpen ? ' mobile-open' : ''}`}>
@@ -106,7 +117,7 @@ export default function Sidebar({ containerRef, closeButtonRef, isOpen, onClose 
                   onClick={onClose}
                 >
                   <Icon aria-hidden="true" />
-                  <span>{label}</span>
+                  <span>{navigationLabel({ to, label }, workspace)}</span>
                 </NavLink>
               );
             })}

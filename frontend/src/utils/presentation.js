@@ -34,7 +34,7 @@ const actions = {
   ACCOUNT_UNLOCK_REJECTED: 'Rejected account unlock', TRANSACTION_REVIEWED: 'Reviewed transaction',
   TRANSACTION_REOPENED: 'Reopened transaction', REVIEW_NOTE_ADDED: 'Added review note',
   ACCESS_REQUEST_APPROVED: 'Approved access request', ACCESS_REQUEST_REJECTED: 'Rejected access request',
-  USER_ROLE_CHANGED: 'Changed user role', CASE_CREATED: 'Created case', CASE_ASSIGNED: 'Assigned case',
+  USER_ROLE_CHANGED: 'Changed user role', CASE_CREATED: 'Created case', AUDIT_SCOPE_ASSIGNED: 'Assigned audit scope', AUDIT_SCOPE_REVOKED: 'Revoked audit scope', CASE_ASSIGNED: 'Assigned case',
   CASE_REASSIGNED: 'Reassigned case', CASE_STATUS_CHANGED: 'Changed case status', CASE_ESCALATED: 'Escalated case',
   CASE_CLOSURE_REQUESTED: 'Requested case closure', CASE_CLOSURE_APPROVED: 'Approved case closure',
   CASE_CLOSURE_REJECTED: 'Rejected case closure', CASE_CLOSED: 'Closed case',

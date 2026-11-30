@@ -15,6 +15,7 @@ from app.api.transactions import router as transactions_router
 from app.api.identity import router as identity_router
 from app.api.accountability import router as accountability_router
 from app.api.teams import router as teams_router
+from app.api.audit_scope import router as audit_scope_router
 from app.api.notifications import router as notifications_router
 from app.api.cases import router as cases_router
 from app.api.evidence_scanner import router as evidence_scanner_router
@@ -141,6 +142,7 @@ app.include_router(alerts_websocket_router)
 app.include_router(identity_router, prefix="/api/v1")
 app.include_router(accountability_router, prefix="/api/v1")
 app.include_router(teams_router, prefix="/api/v1")
+app.include_router(audit_scope_router, prefix="/api/v1")
 app.include_router(notifications_router, prefix="/api/v1")
 app.include_router(cases_router, prefix="/api/v1")
 app.include_router(evidence_scanner_router, prefix="/api/v1")

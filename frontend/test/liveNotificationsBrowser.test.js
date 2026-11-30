@@ -65,27 +65,33 @@ test('local browser: live notifications, baseline, toast, read state, identity i
     const burst = (await calls('/notifications')) - before;
     assert.ok(burst >= 1 && burst <= 2, `burst of six invalidations produced ${burst} notification requests`);
 
-    // A genuinely new authoritative notification produces exactly one toast.
+    // A genuinely new authoritative HIGH risk-alert notification produces exactly one
+    // prominent page-top warning (Phase 9) instead of a corner toast.
+    const warnings = () => evaluate("document.querySelectorAll('.risk-warning').length");
     await evaluate("window.fixture.addAlert('alert-3'); window.fixture.add('admin', { id: 'n-new', type: 'HIGH_RISK_ALERT', priority: 'HIGH', title: 'High-risk alert created', message: 'A high-risk transaction requires priority review.', resourceType: 'ALERT', resourceId: 'alert-3' })");
     await evaluate('window.fixture.emit()');
-    await waitFor("document.querySelector('.toast-live') && document.querySelector('.notification-count')?.textContent === '3'");
-    const toastText = await evaluate("document.querySelector('.toast-live').innerText");
-    assert.match(toastText, /New · High risk/);
-    assert.match(toastText, /High-risk alert created/);
-    assert.match(toastText, /requires priority review/);
-    assert.doesNotMatch(toastText, /fraud/i);
-    assert.equal(await toasts(), 1);
+    await waitFor("document.querySelector('.risk-warning') && document.querySelector('.notification-count')?.textContent === '3'");
+    const warningText = await evaluate("document.querySelector('.risk-warning').innerText");
+    assert.match(warningText, /High risk/i);
+    assert.match(warningText, /High-risk alert created/);
+    assert.match(warningText, /requires priority review/);
+    assert.doesNotMatch(warningText, /fraud/i);
+    assert.equal(await warnings(), 1);
+    assert.equal(await toasts(), 0, 'the risk alert is announced once, by the warning');
+    assert.equal(await evaluate("document.querySelector('.risk-warning').classList.contains('risk-warning-high')"), true);
+    assert.equal(await evaluate("document.querySelector('.risk-warning [role=alert]')?.getAttribute('aria-live')"), 'assertive');
     assert.equal(await evaluate("!!document.querySelector('.notification-pulse')"), true, 'bell pulses once for a confirmed arrival');
-    assert.equal(await evaluate("document.querySelector('.toast-live [role=status]')?.getAttribute('aria-live')"), 'polite');
-    assert.equal(await calls('/notifications/n-new/read', 'PATCH'), 0, 'showing a toast never marks it read');
+    assert.equal(await calls('/notifications/n-new/read', 'PATCH'), 0, 'showing a warning never marks it read');
     await evaluate('window.fixture.emit()');
     await windowPasses();
-    assert.equal(await toasts(), 1, 'a refresh does not add a second toast for the same record');
-    await clickText('Dismiss notification');
-    await waitFor("!document.querySelector('.toast-live')");
+    assert.equal(await warnings(), 1, 'a refresh does not add a second warning for the same record');
+    await clickText('Dismiss warning (the alert stays open)');
+    await waitFor("!document.querySelector('.risk-warning')");
+    assert.equal(await calls('/notifications/n-new/read', 'PATCH'), 0, 'dismiss is visual only');
+    assert.equal(await evaluate("window.fixture.calls.filter(c => c.method !== 'GET' && c.path.startsWith('/alerts')).length"), 0, 'dismiss never reviews the alert');
     await evaluate('window.fixture.emit()');
     await windowPasses();
-    assert.equal(await toasts(), 0, 'a dismissed notification is not replayed');
+    assert.equal(await warnings(), 0, 'a dismissed warning is not replayed');
 
     // Badge text is derived only from backend unread_count.
     await evaluate('window.fixture.unreadCount = 150; window.fixture.emit()');

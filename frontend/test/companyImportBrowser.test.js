@@ -112,8 +112,11 @@ test('local browser: import validation, real progress, source handoff, review an
     await waitFor("document.querySelector('[data-summary-count=transactions]')");
     assert.match(await evaluate('document.body.innerText'), /Schedule truncated/);
     await responsive('summary');
-    for (const format of ['HTML', 'XLSX', 'PDF']) await click(`Summary ${format}`);
-    await waitFor("window.fixture.calls.filter(c => c.method === 'DOWNLOAD').length === 3");
+    // Phase 7 relabelled the source exports; each still triggers one authenticated download.
+    for (const [format, count] of [['HTML', 1], ['Excel', 2], ['PDF', 3]]) {
+      await click(`Download ${format}`);
+      await waitFor(`window.fixture.calls.filter(c => c.method === 'DOWNLOAD').length === ${count}`);
+    }
     // Optional local screenshot for manual review; never stored in the repository.
     if (process.env.PHASE1_SCREENSHOT) {
       const capture = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });

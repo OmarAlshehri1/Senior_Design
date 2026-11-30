@@ -12,6 +12,7 @@ import { ArrowLeftIcon } from '../components/icons.jsx';
 import { titleCase } from '../components/statusUtils.js';
 import { shortReference } from '../utils/presentation.js';
 import { ROLE_DEFINITIONS } from '../auth/roles.js';
+import AuditScopePanel from '../components/AuditScopePanel.jsx';
 
 const Field = ({ label, value }) => <div><dt>{label}</dt><dd>{value ?? '—'}</dd></div>;
 const ACCOUNT_TONES = Object.freeze({ ACTIVE: 'low', LOCKED: 'medium', DISABLED: 'high' });
@@ -67,6 +68,7 @@ export default function UserDetail() {
           <Panel id="user-identity-heading" title="Identity and access"><dl className="key-values columns-2"><Field label="Name" value={user.name} /><Field label="Email" value={user.email} /><Field label="Role" value={ROLE_DEFINITIONS[user.role]?.displayName ?? user.role} /><Field label="Account status" value={titleCase(user.accountStatus)} /><Field label="Team" value={user.teamId && <span className="reference-text" title={user.teamId}>{shortReference(user.teamId)}</span>} /><Field label="Supervisor" value={user.supervisorId && <span className="reference-text" title={user.supervisorId}>{shortReference(user.supervisorId)}</span>} /></dl></Panel>
           <Panel id="user-security-heading" title="Security"><dl className="key-values columns-2"><Field label="Last sign-in" value={<DateTime value={user.lastLoginAt} />} /><Field label="Failed sign-in attempts" value={user.failedSignInAttempts} /><Field label="Status reason" value={user.lockReason} /></dl></Panel>
           <Panel id="user-history-heading" title="Sign-in history"><LoginHistory records={history} /></Panel>
+          {user.role === 'AUDITOR' && user.accountStatus === 'ACTIVE' && <AuditScopePanel auditorId={user.id} auditorName={user.name} />}
         </div>
         <aside className="detail-side"><UserAdministrativeActions user={user} onAction={(action) => runAction(action)} onRoleChange={(role) => runAction('role', role)} /></aside>
       </div>}

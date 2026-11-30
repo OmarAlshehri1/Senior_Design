@@ -7,17 +7,23 @@ export const NAVIGATION_GROUPS = Object.freeze([
     links: Object.freeze([
       Object.freeze({ to: APPLICATION_ROUTES.DASHBOARD, label: 'Dashboard', icon: 'dashboard', end: true, permission: getRoutePermission(APPLICATION_ROUTES.DASHBOARD) }),
       Object.freeze({ to: APPLICATION_ROUTES.TRANSACTIONS, label: 'Transactions', icon: 'transactions', permission: getRoutePermission(APPLICATION_ROUTES.TRANSACTIONS) }),
-      Object.freeze({ to: APPLICATION_ROUTES.FEED_REVIEW, label: 'Feed Review', icon: 'transactions', permission: getRoutePermission(APPLICATION_ROUTES.FEED_REVIEW) }),
-      Object.freeze({ to: APPLICATION_ROUTES.COMPANY_IMPORTS, label: 'Import transactions', icon: 'transactions', permission: getRoutePermission(APPLICATION_ROUTES.COMPANY_IMPORTS) }),
       Object.freeze({ to: APPLICATION_ROUTES.ALERTS, label: 'Alerts', icon: 'alerts', permission: getRoutePermission(APPLICATION_ROUTES.ALERTS) }),
       Object.freeze({ to: APPLICATION_ROUTES.VENDORS, label: 'Vendors', icon: 'vendors', permission: getRoutePermission(APPLICATION_ROUTES.VENDORS) }),
+    ]),
+  }),
+  // Uploaded company data is a separate population from application transactions.
+  Object.freeze({
+    label: 'Company data',
+    links: Object.freeze([
+      Object.freeze({ to: APPLICATION_ROUTES.COMPANY_IMPORTS, label: 'Import transactions', icon: 'imports', permission: getRoutePermission(APPLICATION_ROUTES.COMPANY_IMPORTS) }),
+      Object.freeze({ to: APPLICATION_ROUTES.FEED_REVIEW, label: 'Feed Review', icon: 'feed-review', permission: getRoutePermission(APPLICATION_ROUTES.FEED_REVIEW) }),
     ]),
   }),
   Object.freeze({
     label: 'Auditing',
     links: Object.freeze([
       Object.freeze({ to: APPLICATION_ROUTES.AUDIT_RULES, label: 'Audit Rules', icon: 'audit-rules', permission: getRoutePermission(APPLICATION_ROUTES.AUDIT_RULES) }),
-      Object.freeze({ to: APPLICATION_ROUTES.AI_MODEL, label: 'AI Model', icon: 'analytics', permission: getRoutePermission(APPLICATION_ROUTES.AI_MODEL) }),
+      Object.freeze({ to: APPLICATION_ROUTES.AI_MODEL, label: 'AI Model', icon: 'ai-model', permission: getRoutePermission(APPLICATION_ROUTES.AI_MODEL) }),
       Object.freeze({ to: APPLICATION_ROUTES.ANALYTICS, label: 'Analytics', icon: 'analytics', permission: getRoutePermission(APPLICATION_ROUTES.ANALYTICS) }),
       Object.freeze({ to: APPLICATION_ROUTES.REPORTS, label: 'Reports', icon: 'reports', permission: getRoutePermission(APPLICATION_ROUTES.REPORTS) }),
     ]),

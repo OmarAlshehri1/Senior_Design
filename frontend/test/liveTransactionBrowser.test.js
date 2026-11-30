@@ -92,16 +92,20 @@ test('local browser: live creation, roles, pending response, errors, refresh, no
       if (role === 'SUPERVISOR') await click('Close');
     }
     await responsive('editing');
-    // Advanced fields remain reachable through the modal's keyboard focus trap.
-    await evaluate("document.querySelector('form details summary').focus()");
-    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
-    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', windowsVirtualKeyCode: 13 });
-    await waitFor("document.querySelector('form details').open");
+    // Phase 9: every rule input is visible (nothing hidden behind a disclosure) and
+    // keyboard order moves from one field group to the next inside the modal.
+    assert.equal(await evaluate("!!document.querySelector('form details')"), false);
+    assert.equal(await evaluate("['id','timestamp','vendor_id','vendor_name','invoice_number','category','amount','currency','created_by','approved_by','approver_role','approval_limit'].every(name => document.querySelector(`input[name=${name}]`)?.checkVisibility())"), true);
+    await evaluate("document.querySelector('input[name=category]').focus()");
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', windowsVirtualKeyCode: 9 });
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', windowsVirtualKeyCode: 9 });
-    assert.equal(await evaluate('document.activeElement.name'), 'vendor_id', await evaluate("JSON.stringify({ active: document.activeElement.outerHTML, open: document.querySelector('form details').open })"));
-    await evaluate("(() => { const select = document.querySelector('form select'); select.value = 'purchase'; select.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    assert.equal(await evaluate('document.activeElement.name'), 'vendor_id');
+    // Input-only example: fills every rule-relevant field; no request is sent.
+    await evaluate("document.querySelector('.live-example').click()");
     await waitFor("document.querySelector('input[name=amount]').value === '250'");
+    assert.equal(await evaluate("['timestamp','vendor_id','vendor_name','invoice_number','category','amount','currency','created_by','approved_by','approver_role','approval_limit'].every(name => document.querySelector(`input[name=${name}]`).value.trim() !== '')"), true);
+    assert.match(await evaluate("document.querySelector('.live-readiness').innerText"), /5\/5 controls have their required inputs/);
+    assert.doesNotMatch(await evaluate("document.querySelector('.live-examples').innerText"), /guaranteed|high risk|medium risk/i);
     assert.equal(await posts(), 0);
     await click('Reset form');
     await setInput('id', 'ENTERED-ID'); await setInput('vendor_name', 'Entered supplier');

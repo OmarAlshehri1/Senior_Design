@@ -14,6 +14,7 @@ export function adaptDashboardCategories(value) {
   }
   return Object.freeze({
     totalTransactions: value.total_transactions,
+    scope: typeof value.scope === 'string' ? value.scope : null,
     items: Object.freeze(value.items.map((row) => Object.freeze({
       key: JSON.stringify(row.category),
       name: row.category ?? 'Uncategorized',
@@ -29,13 +30,18 @@ export function dashboardCategoryFilter(key) {
   return category === null ? { uncategorized: true } : { category };
 }
 
+function adaptDataset(value) {
+  if (!value || typeof value !== 'object' || typeof value.label !== 'string' || !value.label.trim()) return null;
+  return Object.freeze({ label: value.label.trim(), currency: typeof value.currency === 'string' ? value.currency : null });
+}
+
 export function adaptDashboardSummary(value) {
   const low = Number(value?.low_risk_transactions ?? 0);
   const medium = Number(value?.medium_risk_transactions ?? 0);
   const high = Number(value?.high_risk_transactions ?? 0);
   const evaluated = low + medium + high;
   if (evaluated === 0) return Object.freeze({
-    summary: Object.freeze({ totalTransactions: Number(value?.total_transactions ?? 0), transactionsEvaluated: Number(value?.transactions_evaluated ?? 0), highRiskTransactions: high, averageRiskScore: Number(value?.average_risk_score ?? 0), activeAlerts: Number(value?.active_alerts ?? 0), generatedAt: value?.generated_at ?? null }),
+    summary: Object.freeze({ totalTransactions: Number(value?.total_transactions ?? 0), transactionsEvaluated: Number(value?.transactions_evaluated ?? 0), highRiskTransactions: high, averageRiskScore: Number(value?.average_risk_score ?? 0), activeAlerts: Number(value?.active_alerts ?? 0), generatedAt: value?.generated_at ?? null, dataset: adaptDataset(value?.dataset) }),
     riskCounts: Object.freeze({ low, medium, high }), riskOverview: Object.freeze({ low: 0, medium: 0, high: 0 }),
   });
   const percent = (count) => evaluated ? Math.floor((count / evaluated) * 100) : 0;
@@ -53,6 +59,7 @@ export function adaptDashboardSummary(value) {
       averageRiskScore: Number(value?.average_risk_score ?? 0),
       activeAlerts: Number(value?.active_alerts ?? 0),
       generatedAt: value?.generated_at ?? null,
+      dataset: adaptDataset(value?.dataset),
     }),
     riskCounts: Object.freeze({ low, medium, high }),
     riskOverview: Object.freeze(percentages),

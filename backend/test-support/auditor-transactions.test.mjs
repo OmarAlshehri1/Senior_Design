@@ -6,7 +6,8 @@ import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
 const db=new PGlite({extensions:{pgcrypto}});after(()=>db.close());
 await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}'::jsonb)");
 const directory=new URL('../migrations/',import.meta.url),migration='20261130220000_auditor_transaction_visibility.sql';
-for(const name of (await readdir(directory)).filter(n=>n.endsWith('.sql')&&n!==migration).sort()) await db.exec(await readFile(new URL(name,directory),'utf8'));
+// Only migrations before Phase 3; later forward migrations replace Phase 3 functions.
+for(const name of (await readdir(directory)).filter(n=>n.endsWith('.sql')&&n<migration).sort()) await db.exec(await readFile(new URL(name,directory),'utf8'));
 let isolated=false;
 const scalar=async(sql,args=[])=>{
  if(isolated) await db.exec('savepoint query_check');

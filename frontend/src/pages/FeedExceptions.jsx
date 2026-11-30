@@ -1,7 +1,10 @@
+import { formatDateOnly, formatTimestamp } from '../utils/dateTime.js';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../services/apiClient.js';
 import { FeedCollectionState, RiskBadge, Score } from '../components/feed/FeedResults.jsx';
 import useAuthorization from '../auth/useAuthorization.js';
+import { DownloadIcon } from '../components/icons.jsx';
+import { FORMAT_LABELS, saveBlob } from '../reports/reportModels.js';
 
 const label = (value) => String(value).replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
 const metric = (value) => value == null ? 'Unavailable' : typeof value === 'boolean' ? (value ? 'Yes' : 'No')
@@ -83,15 +86,12 @@ export default function FeedExceptions({ source }) {
     } finally { setBusy(''); }
   }
 
+  const [exportError, setExportError] = useState('');
   async function download(format) {
-    setBusy('Preparing download…');
+    setBusy(`Preparing ${FORMAT_LABELS[format]}…`); setExportError('');
     try {
-      const blob = await apiClient.getFile(`/feed-review/exceptions/${selected}/download`, { query: { source_id: source, format } });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url; link.download = `Feed-Exception-${selected}.${format}`; link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) { setError(err.message); }
+      saveBlob(await apiClient.getFile(`/feed-review/exceptions/${selected}/download`, { query: { source_id: source, format } }), `Feed-Exception-${selected}.${format}`);
+    } catch (err) { setExportError(`${FORMAT_LABELS[format]} export failed: ${err.message}`); }
     finally { setBusy(''); }
   }
 
@@ -122,11 +122,17 @@ export default function FeedExceptions({ source }) {
       {!detail && !detailError && !error && <p role="status">Loading exception evidence…</p>}
       {detail && <>
         <p>{detail.record_id} · {detail.vendor_name || 'Unavailable'} · {detail.amount ?? 'Unavailable'} {detail.currency} · Source: {detail.source_id || source}</p>
+        {manager && <div className="exception-export" role="group" aria-label="Export exception evidence">
+          <span><strong>Export evidence</strong> · this exception and its current review state</span>
+          <span className="exception-export-actions">{['pdf', 'xlsx', 'html'].map((format) => <button className="btn btn-secondary btn-sm" key={format} type="button" disabled={!!busy}
+            aria-label={`Export exception evidence as ${FORMAT_LABELS[format]}`} onClick={() => download(format)}><DownloadIcon aria-hidden="true" />{FORMAT_LABELS[format]}</button>)}</span>
+          {exportError && <p role="alert" className="inline-alert">{exportError}</p>}
+        </div>}
         <p>Rule score: <Score value={detail.rule_score} /> · AI score: <Score value={detail.ai_score} unavailable="AI score unavailable" /> · Combined risk: <Score value={detail.risk_score} unavailable="Not scored" /> <RiskBadge row={detail} /></p>
         <p>Status: {label(detail.review.status)} · Resolution: {detail.review.resolution ? label(detail.review.resolution) : 'Not decided'} · Version: {detail.review.version}</p>
         <p>Assigned team: {teams.find((item) => item.id === detail.review.team_id)?.name || detail.review.team_id || 'Unassigned'}</p>
-        <p>Clock: {detail.time_basis} · Original day: {detail.source_date || 'Unavailable'} · Arrival: {new Date(detail.received_at).toLocaleString()}</p>
-        <p>Verified approval limit: {detail.verified_approval_limit ?? 'Unavailable'} {detail.currency}</p>
+        <p>Clock: {detail.time_basis ? label(detail.time_basis) : 'Unavailable'} · Original day: {detail.source_date ? formatDateOnly(detail.source_date) : 'Unavailable'} · Arrival: {detail.received_at ? formatTimestamp(detail.received_at, { seconds: false }) : 'Unavailable'}</p>
+        <p>Verified approval limit: {detail.verified_approval_limit != null ? `${detail.verified_approval_limit} ${detail.currency ?? ''}`.trim() : 'Unavailable'}</p>
         <ul>{detail.rules.map((rule) => <li key={rule.rule_key}>{label(rule.rule_key)}: <strong>{label(rule.status)}</strong> — {rule.detail}</li>)}</ul>
         {detail.evidence.map((item) => <section key={item.rule_key}><h4>{label(item.rule_key)} evidence</h4>
           <dl>{Object.entries(item.metrics).map(([key, value]) => <div key={key}><dt>{label(key)}</dt><dd>{metric(value)}</dd></div>)}</dl>
@@ -148,8 +154,7 @@ export default function FeedExceptions({ source }) {
           <button className="btn btn-secondary" type="submit" disabled={busy || !note.trim()}>Save review</button>
         </fieldset></form>
         <h3>Review history</h3><p>Showing {detail.events.length} of {detail.event_count} events (latest 100 maximum).</p>
-        <ol>{detail.events.map((entry) => <li key={entry.version}>{new Date(entry.created_at).toLocaleString()} · {entry.actor_name} ({entry.actor_role}) · {entry.action}: {entry.note}</li>)}</ol>
-        {manager && <div><p>Export this exception and current review snapshot:</p>{['html', 'xlsx', 'pdf'].map((format) => <button className="btn btn-secondary" key={format} type="button" disabled={!!busy} onClick={() => download(format)}>{format.toUpperCase()}</button>)}</div>}
+        <ol>{detail.events.map((entry) => <li key={entry.version}>{formatTimestamp(entry.created_at, { seconds: false })} · {entry.actor_name} ({entry.actor_role}) · {entry.action}: {entry.note}</li>)}</ol>
       </>}
     </div>}
   </section>;

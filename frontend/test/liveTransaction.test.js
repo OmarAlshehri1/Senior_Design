@@ -76,8 +76,8 @@ test('returned rule results and missing AI/risk render without fabrication or fr
   for (const text of ['server-reference', 'Server vendor', 'EUR', 'AI score unavailable', 'Unscored', 'MODEL_UNAVAILABLE', 'PASSED', 'FAILED', 'NOT EVALUATED', 'Distinct actors', 'Limit exceeded', 'REGISTRY UNAVAILABLE']) assert.ok(html.includes(text), text);
   assert.match(html, /0\/100/); assert.doesNotMatch(html, /HIGH|badge-high/);
   assert.doesNotMatch(html, /Alert creation latency/);
-  assert.match(render(Result, { transaction: { ...transaction, latency_ms: 123 }, responseTimeMs: 2310 }), /Alert creation latency: 123 ms/);
-  assert.match(render(Result, { transaction, alertLatencyMs: 456, responseTimeMs: 2310 }), /Alert creation latency: 456 ms/);
+  assert.match(render(Result, { transaction: { ...transaction, latency_ms: 123 }, responseTimeMs: 2310 }), /Alert creation latency<\/span><strong>123 ms/);
+  assert.match(render(Result, { transaction, alertLatencyMs: 456, responseTimeMs: 2310 }), /Alert creation latency<\/span><strong>456 ms/);
 });
 test('Dashboard, recent rows, and shared context contain no old fake transaction or alert path', async () => {
   for (const file of ['pages/Dashboard.jsx', 'components/RecentTransactionsTable.jsx', 'context/AppContext.jsx']) {

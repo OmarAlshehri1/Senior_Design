@@ -1,6 +1,7 @@
 import DateTime from '../components/DateTime.jsx';
 import { useEffect, useState } from 'react';
 import useAuthorization from '../auth/useAuthorization.js';
+import AuditScopePanel from '../components/AuditScopePanel.jsx';
 import { AUTHORIZATION_MODES } from '../auth/AuthorizationProvider.jsx';
 import { createProfileModel } from '../auth/profileModel.js';
 import LoginHistory from '../components/LoginHistory.jsx';
@@ -105,6 +106,7 @@ export default function Profile() {
           </div>
         </section>
       </div>
+      {user?.id && user.role === 'AUDITOR' && effectiveRole === 'AUDITOR' && <AuditScopePanel auditorId={user.id} auditorName={user.name} />}
     </div>
   );
 }

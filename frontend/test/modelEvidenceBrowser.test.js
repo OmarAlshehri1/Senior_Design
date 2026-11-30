@@ -78,7 +78,7 @@ test('local browser: AI Model evidence, runtime provenance, educational example,
     await waitFor("document.body.innerText.includes('Ready for inference')");
     assert.match(await text(), /Repository evaluation evidence/i);
     assert.match(await text(), /90.74%/);
-    assert.equal(await evaluate("document.querySelectorAll('.model-pipeline li').length"), 6);
+    assert.equal(await evaluate("document.querySelectorAll('.model-pipeline li').length"), 7);
     await responsive('retail-model');
     await evaluate("document.querySelector('.model-technical summary').click()");
     await responsive('technical-evidence');

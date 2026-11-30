@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import useAuthorization from '../auth/useAuthorization.js';
 import useOverlayFocus from '../accessibility/useOverlayFocus.js';
 import { Badge } from './ui/Layout.jsx';
-import { canRunLiveTransaction, emptyLiveTransaction, LIVE_EXAMPLES, LIVE_RULES, liveTransactionPayload, liveTransactionError, liveTransactionService, newLiveTransactionId } from '../services/liveTransaction.js';
+import { canRunLiveTransaction, emptyLiveTransaction, LIVE_EXAMPLES, LIVE_RULES, liveInputReadiness, liveTransactionPayload, liveTransactionError, liveTransactionService, newLiveTransactionId } from '../services/liveTransaction.js';
 import './liveTransaction.css';
 
 const score = (value, missing = 'Unavailable') => value == null ? missing : `${value}/100`;
@@ -17,8 +17,10 @@ export function LiveTransactionResult({ transaction: tx, responseTimeMs, alertLa
     <div className={`live-risk live-risk-${tone}`}>
       <span>Combined risk</span><strong>{score(tx.risk_score, 'Not scored')}</strong><Badge tone={tone}>{risk || 'Unscored'}</Badge>
     </div>
-    <p className="live-time">API response time: {(responseTimeMs / 1000).toFixed(2)} s <small>Browser-measured request time</small></p>
-    {latency != null && <p>Alert creation latency: {latency} ms <small>Backend-derived</small></p>}
+    <div className="live-timing" aria-label="Timing">
+      <p className="live-time"><span>API response time</span><strong>{(responseTimeMs / 1000).toFixed(2)} s</strong><small>Browser-measured request time · from submit to saved result</small></p>
+      {latency != null && <p className="live-time is-alert"><span>Alert creation latency</span><strong>{latency} ms</strong><small>Backend-derived · from request receipt to alert</small></p>}
+    </div>
     <dl className="live-result-facts">
       <div><dt>Transaction reference</dt><dd>{tx.id}</dd></div>
       <div><dt>Vendor</dt><dd>{tx.vendor_name ?? 'Unavailable'}</dd></div>
@@ -47,6 +49,19 @@ export function LiveTransactionResult({ transaction: tx, responseTimeMs, alertLa
     {tx.explanation && <details><summary tabIndex={0}>Risk explanation</summary><p>{typeof tx.explanation === 'string' ? tx.explanation : tx.explanation.summary || 'No summary was returned.'}</p></details>}
     <p>Transaction saved. Authorized application data is being refreshed; alerts appear only if created by the server.</p>
     <Link className="btn btn-secondary" to={`/transactions/${encodeURIComponent(tx.id)}`}>View transaction</Link>
+  </div>;
+}
+
+// Presence of each control's required inputs, mirroring backend eligibility.
+// It never predicts the outcome; it prevents NOT_EVALUATED caused by blanks.
+function InputReadiness({ form }) {
+  const readiness = liveInputReadiness(form);
+  const ready = readiness.filter((item) => item.ready).length;
+  return <div className={`live-readiness${ready === readiness.length ? ' is-complete' : ''}`} aria-live="polite">
+    <p><strong>{ready}/{readiness.length}</strong> controls have their required inputs</p>
+    <ul>{readiness.map((item) => <li key={item.key} className={item.ready ? 'is-ready' : 'is-missing'}>
+      <span aria-hidden="true">{item.ready ? '✓' : '•'}</span>{item.name}{!item.ready && <small> · needs {item.missing.join(', ').replaceAll('_', ' ')}</small>}
+    </li>)}</ul>
   </div>;
 }
 
@@ -106,27 +121,31 @@ export default function LiveTransactionDialog({ onClose, onCreated, alerts = [] 
             {errorStatus === 401 && <Link to="/login">Sign in again</Link>}
             {![400, 401, 403, 409, 422].includes(errorStatus) && <Link to={`/transactions/${encodeURIComponent(form.id)}`}>Check transaction ID</Link>}
           </div>}
-          <label className="dialog-field"><span>Load example</span><select defaultValue="" onChange={(event) => {
-            const example = LIVE_EXAMPLES[event.target.value];
-            if (example) { setForm((current) => ({ ...emptyLiveTransaction(), id: current.id, ...example.fields })); setError(''); }
-          }}><option value="">Choose input values</option>{Object.entries(LIVE_EXAMPLES).map(([key, example]) => <option key={key} value={key}>{example.label}</option>)}</select></label>
-          <p>Examples populate inputs only. Results depend on the server evaluation and available context.</p>
-          <div className="live-form-grid">
+          <fieldset className="live-examples"><legend>Load example inputs</legend>
+            <div className="live-example-list">{Object.entries(LIVE_EXAMPLES).map(([key, example]) => <button key={key} type="button" className="live-example"
+              onClick={() => { setForm((current) => ({ ...emptyLiveTransaction(), id: current.id, ...example.fields() })); setError(''); }}>
+              <strong>{example.label}</strong><small>{example.description}</small></button>)}</div>
+            <p>Examples fill inputs only. The server evaluates the controls, AI score and risk; results depend on its evaluation and available history.</p>
+          </fieldset>
+          <fieldset className="live-group"><legend>Transaction</legend><div className="live-form-grid">
             {field('id', 'Transaction ID', { required: true, maxLength: 50 })}
-            {field('vendor_name', 'Vendor', { maxLength: 150 })}
+            {field('timestamp', 'Timestamp (your local time)', { type: 'datetime-local', step: '1' })}
             {field('amount', 'Amount', { type: 'number', min: '0', step: 'any', inputMode: 'decimal' })}
             {field('currency', 'Currency', { required: true, pattern: '[A-Za-z]{3}', maxLength: 3 })}
             {field('category', 'Category', { maxLength: 100 })}
-            {field('invoice_number', 'Invoice number', { maxLength: 50 })}
-          </div>
-          <details><summary tabIndex={0}>Advanced / optional fields</summary><div className="live-form-grid">
+          </div></fieldset>
+          <fieldset className="live-group"><legend>Vendor and invoice</legend><div className="live-form-grid">
             {field('vendor_id', 'Vendor ID', { maxLength: 50 })}
+            {field('vendor_name', 'Vendor name', { maxLength: 150 })}
+            {field('invoice_number', 'Invoice number', { maxLength: 50 })}
+          </div></fieldset>
+          <fieldset className="live-group"><legend>Approval</legend><div className="live-form-grid">
             {field('created_by', 'Created by', { maxLength: 50 })}
             {field('approved_by', 'Approved by', { maxLength: 50 })}
             {field('approver_role', 'Approver role', { maxLength: 100 })}
             {field('approval_limit', 'Approval limit', { type: 'number', min: '0', step: 'any', inputMode: 'decimal' })}
-            {field('timestamp', 'Timestamp (your local time)', { type: 'datetime-local', step: '1' })}
-          </div></details>
+          </div></fieldset>
+          <InputReadiness form={form} />
           <div className="live-actions"><button type="button" className="btn btn-secondary" onClick={reset}>Reset form</button><button type="submit" className="btn btn-primary">Process transaction</button></div>
         </form>}
     </section>

@@ -6,6 +6,9 @@ export function createAnalyticsService(client = apiClient) {
     async getOverview(period = '30_DAYS', options = {}) {
       const value = await client.get('/analytics', { ...options, query: { ...options.query, period } });
       return Object.freeze({
+        period,
+        periodStart: typeof value?.period_start === 'string' ? value.period_start : null,
+        periodEnd: typeof value?.period_end === 'string' ? value.period_end : null,
         coverage: createAuditCoverage(value?.coverage),
         riskTrends: createTrendModel({ period, series: value?.risk_trends }),
         ruleViolationTrends: createTrendModel({ period, series: value?.rule_violation_trends }),

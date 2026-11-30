@@ -8,6 +8,7 @@ import TeamActivityFeed from '../components/TeamActivityFeed.jsx';
 import { teamService } from '../team/teamService.js';
 import useAuthorization from '../auth/useAuthorization.js';
 import { userManagementService } from '../management/userManagementService.js';
+import AuditScopePanel from '../components/AuditScopePanel.jsx';
 
 const EMPTY = { teams: [], overview: {}, workload: [], activity: [] };
 
@@ -27,6 +28,7 @@ export default function TeamActivity() {
   const [teamSupervisorEdit, setTeamSupervisorEdit] = useState('');
   const [saving, setSaving] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [scopeAuditorId, setScopeAuditorId] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -71,6 +73,12 @@ export default function TeamActivity() {
   }, [teamId, refreshKey]);
 
   const selectedTeam = teams.find((team) => team.id === teamId) ?? null;
+  // Auditors whose audit scope this manager may view; the server re-checks team scope.
+  const scopeAuditors = data.workload.filter((member) => member.role === 'AUDITOR');
+  const scopeAuditor = scopeAuditors.find((member) => member.user_id === scopeAuditorId) ?? null;
+  useEffect(() => {
+    if (scopeAuditorId && !scopeAuditors.some((member) => member.user_id === scopeAuditorId)) setScopeAuditorId('');
+  }, [scopeAuditorId, scopeAuditors]);
   useEffect(() => {
     setTeamNameEdit(selectedTeam?.name ?? '');
     setTeamSupervisorEdit(selectedTeam?.supervisor_id ?? '');
@@ -121,6 +129,14 @@ export default function TeamActivity() {
               <tbody>{data.workload.map((member) => <tr key={member.user_id}><td data-label="Member"><span className="cell-primary">{member.name}</span></td><td data-label="Role">{eventLabel(member.role)}</td><td data-label="Assigned" className="numeric">{member.assigned_alerts}</td><td data-label="Open reviews" className="numeric">{member.open_reviews}</td><td data-label="Done today" className="numeric">{member.completed_today}</td></tr>)}</tbody></table></div>}
         </Panel>
       </div>
+      <section className="team-scope-area" aria-labelledby="team-scope-heading">
+        <div className="section-heading"><h2 id="team-scope-heading" className="section-title">Assigned audit scope</h2>
+          <p className="section-description">Give an auditor specific vendors, categories or transactions. Assignments add to the alerts and cases they already hold.</p></div>
+        {scopeAuditors.length === 0 ? <p className="muted">{loading ? 'Loading auditors…' : 'No auditors are in this team scope yet.'}</p>
+          : <SelectField label="Auditor" value={scopeAuditorId} onChange={setScopeAuditorId}
+            options={[{ value: '', label: 'Select an auditor' }, ...scopeAuditors.map((member) => ({ value: member.user_id, label: member.name }))]} />}
+        {scopeAuditor && <AuditScopePanel key={scopeAuditor.user_id} auditorId={scopeAuditor.user_id} auditorName={scopeAuditor.name} />}
+      </section>
       {(effectiveRole === 'ADMIN' || selectedTeam) && <section className="team-management-area" aria-labelledby="team-management-heading">
         <div className="section-heading"><h2 id="team-management-heading" className="section-title">Team management</h2><p className="section-description">Create teams and manage membership. Changes are recorded in the audit log.</p></div>
       {effectiveRole === 'ADMIN' && <details className="disclosure"><summary id="create-team-heading"><span className="disclosure-summary-copy">Create team<small>Add a new team with an active supervisor</small></span></summary><div className="disclosure-body">

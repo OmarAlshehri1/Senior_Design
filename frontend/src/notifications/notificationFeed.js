@@ -146,3 +146,34 @@ export function createInvalidationCoalescer(run, {
     get pending() { return pending; },
   });
 }
+
+// Prominent page-top warning for a confirmed MEDIUM/HIGH risk-alert
+// notification. Input is only authoritative REST records that the new-item
+// detector reported; nothing is derived from transaction risk values.
+export const RISK_WARNING_SEVERITY = Object.freeze({
+  [NOTIFICATION_TYPES.HIGH_RISK_ALERT]: 'HIGH',
+  [NOTIFICATION_TYPES.MEDIUM_RISK_ALERT]: 'MEDIUM',
+});
+
+export function isRiskWarningNotification(item) {
+  const id = typeof item?.resourceId === 'string' ? item.resourceId.trim() : '';
+  return Object.hasOwn(RISK_WARNING_SEVERITY, item?.type ?? '') && item.resourceType === 'ALERT' && id !== '' && isNotificationUnread(item);
+}
+
+// HIGH outranks MEDIUM; otherwise the newest confirmed record leads. A visible
+// HIGH warning is never replaced by a later MEDIUM one, only counted.
+export function nextRiskWarning(current, fresh = []) {
+  const risky = (Array.isArray(fresh) ? fresh : []).filter(isRiskWarningNotification);
+  if (!risky.length) return current ?? null;
+  const primary = risky.find((item) => item.type === NOTIFICATION_TYPES.HIGH_RISK_ALERT) ?? risky[0];
+  const severity = RISK_WARNING_SEVERITY[primary.type];
+  if (current?.severity === 'HIGH' && severity !== 'HIGH') return { ...current, additional: current.additional + risky.length };
+  return {
+    key: primary.id,
+    notification: primary,
+    severity,
+    title: primary.title || (severity === 'HIGH' ? 'High-risk alert created' : 'Medium-risk alert created'),
+    message: primary.message || null,
+    additional: risky.length - 1 + (current ? 1 + current.additional : 0),
+  };
+}

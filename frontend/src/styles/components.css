@@ -540,3 +540,13 @@ tr.clickable:hover .row-chevron { color: var(--color-text); }
 .assignment-history-section h3 { font: var(--text-card-title); }
 .assignment-history-list { display: grid; gap: var(--space-2); }
 .assignment-history-list li { display: flex; flex-wrap: wrap; gap: 4px var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border-subtle); font: var(--text-meta); }
+
+/* Touch targets: on phones every shared control in page content is at least 44px tall. */
+@media (max-width: 767px) {
+  .page-content { --control-height: 44px; --control-height-sm: 44px; }
+  .page-content .segment { height: 44px; }
+  .page-content .segmented { padding: 2px; }
+  .page-content .filter-bar-controls > .search-field input { height: 44px; }
+  .page-content select, .page-content input[type='date'], .page-content input[type='text'], .page-content input[type='search'], .page-content input[type='number'], .page-content textarea { min-height: 44px; }
+  .page-content .btn-icon, .page-content .icon-btn, .page-content .icon-button, .page-content .copy-reference button { min-width: 44px; min-height: 44px; }
+}

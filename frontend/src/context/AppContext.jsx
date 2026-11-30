@@ -9,7 +9,7 @@ import { realtimeService } from '../services/realtimeService';
 import { transactionsService } from '../services/transactionsService';
 import { notificationService } from '../notifications/notificationService.js';
 import { onAuthSessionChange, readAuthSession } from '../auth/authSession.js';
-import { createInvalidationCoalescer, createNewNotificationDetector, liveToastContent } from '../notifications/notificationFeed.js';
+import { createInvalidationCoalescer, createNewNotificationDetector, isRiskWarningNotification, liveToastContent, nextRiskWarning } from '../notifications/notificationFeed.js';
 
 const DEFAULT_TRANSACTIONS_PAGE_SIZE = 10;
 const NOTIFICATION_POLL_MS = 60000;
@@ -40,6 +40,8 @@ function AppState({ children }) {
   const [notificationsError, setNotificationsError] = useState(null);
   const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   const [liveNotification, setLiveNotification] = useState(null);
+  // Page-top MEDIUM/HIGH warning from a confirmed risk-alert notification.
+  const [riskWarning, setRiskWarning] = useState(null);
   const [notificationPulse, setNotificationPulse] = useState(0);
   const [liveRevision, setLiveRevision] = useState(0);
   const [realtimeState, setRealtimeState] = useState(() => realtimeService.getState?.() ?? null);
@@ -62,6 +64,8 @@ function AppState({ children }) {
   }, []);
 
   const dismissLiveNotification = useCallback(() => setLiveNotification(null), []);
+  // Visual only: never marks the notification read and never reviews the alert.
+  const dismissRiskWarning = useCallback(() => setRiskWarning(null), []);
 
   // Authoritative REST is the only notification source. `quiet` refreshes keep
   // the current list on screen without a visible refreshing state.
@@ -77,6 +81,7 @@ function AppState({ children }) {
       setNotificationsError(null);
       setNotificationsLoading(false);
       setLiveNotification(null);
+      setRiskWarning(null);
       return;
     }
     const generation = notificationsGeneration.current;
@@ -98,11 +103,12 @@ function AppState({ children }) {
         setNotificationsError(null);
         // The first response for this identity is the baseline; only later
         // authoritative additions are announced.
-        const content = liveToastContent(notificationDetector.current.observe(result.items));
-        if (content) {
-          setLiveNotification({ key: `${content.notification.id}:${loadSequence}`, ...content });
-          setNotificationPulse((value) => value + 1);
-        }
+        const fresh = notificationDetector.current.observe(result.items);
+        // Confirmed risk alerts lead the page-top warning; everything else keeps the toast.
+        if (fresh.some(isRiskWarningNotification)) setRiskWarning((current) => nextRiskWarning(current, fresh));
+        const content = liveToastContent(fresh.filter((item) => !isRiskWarningNotification(item)));
+        if (content) setLiveNotification({ key: `${content.notification.id}:${loadSequence}`, ...content });
+        if (fresh.length) setNotificationPulse((value) => value + 1);
       }
     } catch (error) {
       if (current()) {
@@ -128,6 +134,7 @@ function AppState({ children }) {
     setNotifications(notificationsRef.current);
     if (wasUnread) setUnreadNotificationCount((count) => Math.max(0, count - 1));
     setLiveNotification((toast) => (toast?.notification?.id === notificationId ? null : toast));
+    setRiskWarning((warning) => (warning?.notification?.id === notificationId ? null : warning));
   }, []);
 
   const markAllNotificationsRead = useCallback(async () => {
@@ -139,6 +146,7 @@ function AppState({ children }) {
     setNotifications(notificationsRef.current);
     setUnreadNotificationCount(0);
     setLiveNotification(null);
+    setRiskWarning(null);
     // Reconcile server read timestamps and anything that arrived meanwhile.
     refreshNotifications({ quiet: true });
   }, [refreshNotifications]);
@@ -163,6 +171,7 @@ function AppState({ children }) {
       clearNotifications();
       notificationDetector.current.reset();
       setLiveNotification(null);
+      setRiskWarning(null);
       if (nextSubjectId) refreshNotifications();
     };
     const unsubscribe = onAuthSessionChange(syncNotifications);
@@ -420,6 +429,8 @@ function AppState({ children }) {
       notificationsLoaded,
       liveNotification,
       dismissLiveNotification,
+      riskWarning,
+      dismissRiskWarning,
       notificationPulse,
       liveRevision,
       realtimeState,
@@ -460,6 +471,8 @@ function AppState({ children }) {
       notificationsLoaded,
       liveNotification,
       dismissLiveNotification,
+      riskWarning,
+      dismissRiskWarning,
       notificationPulse,
       liveRevision,
       realtimeState,

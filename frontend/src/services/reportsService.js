@@ -1,6 +1,7 @@
 import { adaptReport, adaptReportCollection } from '../adapters/reportAdapter.js';
 import { environment } from '../config/env.js';
 import { apiClient } from './apiClient.js';
+import { dailyReportRequest } from '../reports/reportModels.js';
 
 export function createReportsService(
   client = apiClient,
@@ -20,6 +21,11 @@ export function createReportsService(
     generateLatest: async (options = {}) => adaptReport(
       await client.post('/reports/latest', {}, options)
     ),
+    // One full UTC day; the backend validates the period.
+    generateForDay: async (day, options = {}) => adaptReport(
+      await client.post('/reports', dailyReportRequest(day), options)
+    ),
+    getSchedule: (options = {}) => client.get('/reports/schedule', options),
     getDownloadUrl(reportId) {
       if (
         !normalizedBaseUrl

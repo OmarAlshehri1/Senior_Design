@@ -6,15 +6,19 @@ import Forbidden from './Forbidden.jsx';
 import { modelMetadataService } from '../services/modelMetadataService.js';
 import { RETAIL_EVIDENCE as retail, PAYMENTS_EVIDENCE as payments, percent, exampleRisk } from '../model/modelEvidence.js';
 import '../styles/model.css';
+import { useWorkspace } from '../workspace/WorkspaceProvider.jsx';
 
 const count = (value) => value.toLocaleString('en-US');
+// The real model lifecycle. Stages 1–6 are completed offline under review;
+// only stage 7 runs in the application. Nothing here is a simulated job.
 const pipeline = [
-  ['Historical Transactions', 'Controlled offline development'],
-  ['Feature Preparation', 'Prepare financial and context signals'],
-  ['Isolation Forest', 'Learn unusual patterns'],
-  ['Anomaly Score', 'Rank against training behavior'],
-  ['Combined with Audit Rules', '60% rules + 40% AI'],
-  ['Final Transaction Risk', 'Prioritize human review'],
+  ['Historical Transactions', 'Labeled history selected for development', 'offline'],
+  ['Feature Preparation', 'Financial and context signals; labels kept out of features', 'offline'],
+  ['Offline Training', 'Isolation Forest fitted by the training script', 'offline'],
+  ['Validation', 'Threshold chosen on the validation split', 'offline'],
+  ['Testing', 'Held-out evaluation before approval', 'offline'],
+  ['Approved Model', 'Artifact versioned and hash-verified at load', 'offline'],
+  ['Live Inference', 'Scores new transactions; 40% of combined risk', 'live'],
 ];
 
 export function RuntimeModelCard({ metadata, loading, retry }) {
@@ -40,6 +44,8 @@ export function RuntimeModelCard({ metadata, loading, retry }) {
 }
 
 export function ModelExample() {
+  // Live transactions belong to connected data.
+  const { selectConnected } = useWorkspace();
   const [rules, setRules] = useState(80);
   const [ai, setAi] = useState(70);
   const result = exampleRisk(rules, ai);
@@ -52,7 +58,7 @@ export function ModelExample() {
       </div>
       <div className="model-example-result" aria-live="polite" aria-atomic="true"><p className="model-kicker">Example calculation</p><p>{rules} × 60% + {ai} × 40%</p><output htmlFor="example-rule example-ai">{result.score}</output><Badge tone={result.level.toLowerCase()}> {result.level} </Badge><p>Combined Risk · requires review</p></div>
     </div>
-    <Link className="btn btn-primary model-live-link" to="/" state={{ openLiveTransaction: true }}>Run a live transaction</Link>
+    <Link className="btn btn-primary model-live-link" to="/" state={{ openLiveTransaction: true }} onClick={() => selectConnected()}>Run a live transaction</Link>
   </Panel>;
 }
 
@@ -63,9 +69,13 @@ export function ModelEvidence({ metadata = null, loading = false, retry = () => 
       <section className="model-identity" aria-labelledby="retail-model-title"><p className="model-kicker">Repository evaluation evidence · Retail</p><h2 id="retail-model-title">Isolation Forest</h2><p className="model-lead">A second perspective on financial risk.</p><p>Learn patterns in historical transactions, rank unusual behavior, and combine that signal with explainable accounting controls.</p><dl className="model-facts"><div><dt>Evidence version</dt><dd>{retail.model_version}</dd></div><div><dt>Model type</dt><dd>Unsupervised anomaly detection</dd></div><div><dt>Training method</dt><dd>Offline controlled training</dd></div></dl></section>
       <RuntimeModelCard metadata={metadata} loading={loading} retry={retry} />
     </div>
-    <Panel id="model-pipeline-title" title="From history to a review decision" description="Training happens offline. FastAPI and workers use the prepared model for inference.">
-      <ol className="model-pipeline">{pipeline.map(([title, detail], index) => <li key={title}><span className="model-node-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><h3>{title}</h3><p>{detail}</p></li>)}</ol>
+    <Panel id="model-pipeline-title" title="Model lifecycle: from history to live inference" description="Training, validation and testing happen offline under review. The application only runs the approved model for inference.">
+      <ol className="model-pipeline">{pipeline.map(([title, detail, stage], index) => <li key={title} className={`is-${stage}`}><span className="model-node-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><h3>{title}</h3><p>{detail}</p>
+        <span className={`model-stage-status is-${stage}`}>{stage === 'live' ? (metadata?.status === 'READY' ? 'Running now' : loading ? 'Checking…' : 'Not confirmed') : 'Completed offline'}</span></li>)}</ol>
       <p className="model-note">Uploaded company data does not automatically retrain the model. An unusual pattern is a reason to review, not proof of fraud.</p>
+      <details className="model-governance"><summary>Why retraining is not a button in the application</summary>
+        <p>The live model is a versioned artifact whose SHA-256 hash is pinned to the sealed dataset it scored; the backend refuses to load any other file. Retraining inside the web server would block request handling, could replace the model without review, and would leave already-scored transactions inconsistent with new ones. A new model therefore goes through the same offline training, validation and testing shown above, and is promoted only by an explicit, reviewed release.</p>
+      </details>
     </Panel>
     <div className="model-evidence-grid">
       <Panel id="model-split-title" title="A deliberate development split" description="Retail evidence · 10,000 labeled transactions">

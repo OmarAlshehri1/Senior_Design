@@ -1,494 +1,214 @@
 import DateTime from '../components/DateTime.jsx';
-import { formatUtcDate } from '../utils/dateTime.js';
-import {
-  useMemo,
-  useState,
-  lazy,
-  Suspense,
-} from 'react';
-import { Link } from 'react-router-dom';
-
-import { DocIcon } from '../components/icons';
-import {
-  displayValue,
-  formatAmount,
-  formatScore,
-  riskStatusPillClass,
-} from '../components/statusUtils';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowRightIcon, DownloadIcon, ReportIcon, SparkIcon, ClipboardCheckIcon, FolderIcon } from '../components/icons';
+import { displayValue, formatAmount, formatScore, riskStatusPillClass } from '../components/statusUtils';
 import usePagedResource from '../hooks/usePagedResource.js';
 import CollectionPagination from '../components/CollectionPagination.jsx';
 import useApp from '../context/useApp';
 import { reportsService } from '../services/reportsService';
 import useAuthorization from '../auth/useAuthorization.js';
-import { LoadingState } from '../components/RequestStateView.jsx';
+import { Badge, Field, PageHeader, Panel } from '../components/ui/Layout.jsx';
+import { EmptyState, ErrorState, LoadingState } from '../components/RequestStateView.jsx';
 import { transactionReference } from '../utils/presentation.js';
+import { FORMAT_LABELS, REPORT_TYPES, reportStatusLabel, reportStatusTone, reportTypesFor, saveBlob, utcDayLabel } from '../reports/reportModels.js';
+import '../businessReports.css';
+import '../reports/reports.css';
 
 const BusinessReports = lazy(() => import('../components/BusinessReports.jsx'));
+const ICONS = Object.freeze({ business: ReportIcon, daily: ClipboardCheckIcon, feed: FolderIcon });
 
-function ReportRequestState({
-  title,
-  message,
-  actionLabel,
-  onAction,
-}) {
-  return (
-    <section className="card report-empty-state" role="status">
-      <h2>{title}</h2>
-      <p>{message}</p>
-      {actionLabel && onAction && (
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={onAction}
-        >
-          {actionLabel}
-        </button>
-      )}
-    </section>
-  );
+// The three report populations stay separate: application reports never
+// include uploaded feed rows, and Feed Summary is opened per source.
+export function ReportTypePicker({ types, active, onSelect }) {
+  return <nav className="report-types" aria-label="Report types">
+    {types.map((type) => {
+      const Icon = ICONS[type.key];
+      const body = <>
+        <span className="report-type-icon" aria-hidden="true"><Icon width={18} height={18} /></span>
+        <span className="report-type-copy">
+          <strong>{type.title}</strong>
+          <span>{type.summary}</span>
+          <span className="report-type-meta">
+            <span className="report-type-population">{type.population}</span>
+            <span className="report-format-chips" aria-label={`Formats: ${type.formats.map((format) => FORMAT_LABELS[format]).join(', ')}`}>
+              {type.formats.map((format) => <span key={format} className="report-format-chip" aria-hidden="true">{FORMAT_LABELS[format]}</span>)}
+            </span>
+          </span>
+        </span>
+        {type.key === 'feed' && <ArrowRightIcon className="report-type-arrow" width={16} height={16} aria-hidden="true" />}
+      </>;
+      return type.key === 'feed'
+        ? <Link key={type.key} className="report-type" to="/feed-review?view=summary" aria-label={`${type.title}: opens Feed Review to choose an uploaded source`}>{body}</Link>
+        : <button key={type.key} type="button" className={`report-type${active === type.key ? ' is-active' : ''}`} aria-pressed={active === type.key} onClick={() => onSelect(type.key)}>{body}</button>;
+    })}
+  </nav>;
 }
 
 export default function Reports() {
   const { effectiveRole } = useAuthorization();
-  const [legacy, setLegacy] = useState(false);
-  return <>
-    {effectiveRole === 'ADMIN' && <div className="reports-mode-switch"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLegacy((value) => !value)}>{legacy ? 'Back to Business Reports' : 'Legacy daily summaries'}</button></div>}
-    {legacy && effectiveRole === 'ADMIN' ? <div className="page legacy-reports"><LegacyReports /></div> : <Suspense fallback={<div className="page"><section className="panel"><LoadingState message="Loading business reports…" /></section></div>}><BusinessReports /></Suspense>}
-  </>;
+  const types = reportTypesFor(effectiveRole);
+  const [params, setParams] = useSearchParams();
+  const local = types.filter((type) => type.key !== 'feed');
+  const requested = params.get('type');
+  const active = local.some((type) => type.key === requested) ? requested : local[0]?.key ?? null;
+  const select = (key) => setParams((current) => { const next = new URLSearchParams(current); next.set('type', key); return next; }, { replace: true });
+
+  return <div className="page reports-page">
+    <PageHeader title="Reports" description="Turn saved audit results into documents for management and review." />
+    {!types.length ? <EmptyState title="No reports are available for your role." message="Report generation is limited to Admin and Supervisor accounts." />
+      : <>
+        <ReportTypePicker types={types} active={active} onSelect={select} />
+        {active === REPORT_TYPES.BUSINESS.key && <Suspense fallback={<section className="panel"><LoadingState message="Loading business reports…" /></section>}><BusinessReports /></Suspense>}
+        {active === REPORT_TYPES.DAILY.key && <DailyReports />}
+      </>}
+  </div>;
 }
 
-function LegacyReports() {
+function ScheduleStatus() {
+  const [schedule, setSchedule] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    reportsService.getSchedule({ signal: controller.signal })
+      .then((value) => { if (!controller.signal.aborted && typeof value?.enabled === 'boolean') setSchedule(value); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+  if (!schedule) return null;
+  return <p className="report-schedule"><span className={`report-schedule-dot${schedule.enabled ? ' is-on' : ''}`} aria-hidden="true" />Automatic daily generation is {schedule.enabled ? 'on' : 'off'}.</p>;
+}
+
+// Admin operational summary: one organization-wide UTC day, Excel export.
+function DailyReports() {
   const { showNotification } = useApp();
   const collection = usePagedResource(reportsService.list);
   const reports = collection.items;
-  const [selection, setSelection] = useState(null);
-  const generatedOnThisPage = selection?.generated && selection.page === collection.query.page && selection.pageSize === collection.query.page_size;
-  const selectedReport = reports.find((item) => item.id === selection?.report.id)
-    ?? (generatedOnThisPage ? selection.report : reports[0]) ?? null;
-  const loading = collection.status === 'loading';
+  const [selectedId, setSelectedId] = useState(null);
+  const [generated, setGenerated] = useState(null);
+  const [dayMode, setDayMode] = useState('latest');
+  const [day, setDay] = useState('');
   const [generating, setGenerating] = useState(false);
-  const [actionError, setError] = useState(null);
-  const error = collection.error || actionError;
+  const [downloading, setDownloading] = useState(false);
+  const [actionError, setActionError] = useState(null);
+  const [downloadError, setDownloadError] = useState(null);
+  const report = reports.find((item) => item.id === selectedId) ?? (generated?.id === selectedId ? generated : null) ?? reports[0] ?? null;
+  const loading = collection.status === 'loading' && !collection.items.length;
 
-  const report = selectedReport;
-  const downloadUrl = useMemo(
-    () => reportsService.getDownloadUrl(selectedReport?.id),
-    [selectedReport?.id]
-  );
-
-  const downloadReport = async () => {
-    if (!report?.id) return;
-    try {
-      const content = await reportsService.downloadExcel(report.id);
-      const url = URL.createObjectURL(content);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `${report.id}.xlsx`;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (downloadError) {
-      const message = downloadError instanceof Error ? downloadError.message : 'The report could not be downloaded.';
-      setError(message);
-      showNotification(message, 'error');
-    }
+  const download = async () => {
+    if (!report?.id || downloading) return;
+    setDownloading(true); setDownloadError(null);
+    try { saveBlob(await reportsService.downloadExcel(report.id), `${report.id}.xlsx`); }
+    catch (error) { setDownloadError(error instanceof Error ? error.message : 'The report could not be downloaded.'); }
+    finally { setDownloading(false); }
   };
-
-  const generateReport = async () => {
+  const generate = async (event) => {
+    event.preventDefault();
     if (generating) return;
-
-    setGenerating(true);
-    setError(null);
-
+    setGenerating(true); setActionError(null);
     try {
-      const generated = await reportsService.generateLatest();
-
-      if (!generated?.id) {
-        throw new Error(
-          'The generated report response was invalid.'
-        );
-      }
-
-      setSelection({ report: generated, generated: true, page: 1, pageSize: collection.query.page_size });
+      const created = dayMode === 'day' ? await reportsService.generateForDay(day) : await reportsService.generateLatest();
+      if (!created?.id) throw new Error('The generated report response was invalid.');
+      setGenerated(created); setSelectedId(created.id);
       await collection.resource.setPage(1);
-      showNotification(
-        'Daily audit report generated successfully.',
-        'success'
-      );
-    } catch (generationError) {
-      const message = generationError instanceof Error
-        ? generationError.message
-        : 'The report could not be generated.';
-
-      setError(message);
-      showNotification(message, 'error');
-    } finally {
-      setGenerating(false);
-    }
+      showNotification('Daily audit summary generated.', 'success');
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The report could not be generated.');
+    } finally { setGenerating(false); }
   };
 
-  const summaryItems = report
-    ? [
-      [
-        'Total Transactions',
-        report.dailySummary.totalTransactions,
-        'blue',
-      ],
-      [
-        'Transactions Evaluated',
-        report.dailySummary.transactionsEvaluated,
-        'green',
-      ],
-      [
-        'High-Risk Transactions',
-        report.dailySummary.highRiskTransactions,
-        'red',
-      ],
-      [
-        'Average Risk Score',
-        report.dailySummary.averageRiskScore === null
-          ? 'Not available'
-          : `${report.dailySummary.averageRiskScore}/100`,
-        'orange',
-      ],
-      [
-        'Active Alerts',
-        report.dailySummary.activeAlerts,
-        'blue',
-      ],
-      [
-        'Reviewed Alerts',
-        report.dailySummary.reviewedAlerts,
-        'green',
-      ],
-    ]
-    : [];
+  return <div className="reports-layout daily-reports">
+    <div className="reports-side">
+      <Panel id="daily-create-heading" title="New daily summary" description="Organization-wide totals for one UTC day.">
+        <form className="report-form" onSubmit={generate} aria-busy={generating}>
+          <fieldset className="report-period-choice">
+            <legend>Summary day</legend>
+            <label className="report-radio"><input type="radio" name="daily-day" checked={dayMode === 'latest'} onChange={() => setDayMode('latest')} /><span>Latest day with activity</span></label>
+            <label className="report-radio"><input type="radio" name="daily-day" checked={dayMode === 'day'} onChange={() => setDayMode('day')} /><span>A specific day</span></label>
+            {dayMode === 'day' && <Field label="Day" hint="Midnight to midnight UTC."><input type="date" value={day} required onChange={(event) => setDay(event.target.value)} /></Field>}
+          </fieldset>
+          <button type="submit" className="btn btn-primary btn-block" disabled={generating} aria-busy={generating}><SparkIcon aria-hidden="true" />{generating ? 'Generating…' : 'Generate summary'}</button>
+        </form>
+        {actionError && <div role="alert" className="inline-alert report-form-message">The summary could not be generated. {actionError}</div>}
+        <ScheduleStatus />
+      </Panel>
+      <Panel id="daily-saved-heading" title="Saved summaries" flush aria-busy={collection.status === 'loading'}
+        description={collection.status === 'success' ? `${collection.total} saved ${collection.total === 1 ? 'summary' : 'summaries'}` : 'Organization daily summaries'}>
+        {loading ? <LoadingState compact message="Loading saved summaries…" />
+          : collection.status === 'error' ? <ErrorState compact title="Saved summaries could not be loaded." message={collection.error} onRetry={() => collection.resource.load()} />
+            : !reports.length ? <EmptyState compact title="No summaries generated yet." message="Generate a summary to start the history." />
+              : <ul className="report-library">{reports.map((item) => {
+                const isOpen = report?.id === item.id;
+                return <li key={item.id} className={isOpen ? 'is-open' : undefined}>
+                  <button type="button" className="report-library-item" aria-current={isOpen ? 'true' : undefined} onClick={() => { setSelectedId(item.id); setDownloadError(null); }}>
+                    <span className="report-library-icon" aria-hidden="true"><ClipboardCheckIcon /></span>
+                    <span className="report-library-copy"><strong>{utcDayLabel(item.periodStart)}</strong><span>{item.completedAt ? <>Completed <DateTime value={item.completedAt} /></> : 'Not completed'}</span></span>
+                    <span className="report-library-state">{reportStatusLabel(item.status)}</span>
+                  </button>
+                </li>;
+              })}</ul>}
+        {collection.status !== 'error' && <CollectionPagination collection={collection} itemLabel="saved summaries" disabled={generating} />}
+      </Panel>
+    </div>
 
-  const alertItems = report
-    ? [
-      ['Total Alerts', report.alertSummary.total],
-      ['Active Alerts', report.alertSummary.active],
-      ['Reviewed Alerts', report.alertSummary.reviewed],
-      ['High-Risk Alerts', report.alertSummary.high],
-      ['Medium-Risk Alerts', report.alertSummary.medium],
-    ]
-    : [];
+    <div className="reports-main">
+      {generating ? <section className="panel report-generating" role="status" aria-live="polite">
+        <span className="spinner spinner-lg" aria-hidden="true" /><h2>Generating summary…</h2><p>The server is totaling the day&apos;s saved audit records.</p>
+      </section> : !report ? <section className="panel">{loading ? <LoadingState message="Loading summary…" /> : <EmptyState title="No summary selected." message="Generate a summary or open one from Saved summaries." />}</section>
+        : <DailyReportView report={report} downloading={downloading} downloadError={downloadError} onDownload={download} />}
+    </div>
+  </div>;
+}
 
-  return (
-    <>
-      <div className="page-header reports-page-header">
-        <div>
-          <h1>Reports</h1>
-          <p>
-            Review persisted daily audit summaries and
-            authoritative risk activity.
-          </p>
-        </div>
-        <span className="report-preview-status">
-          {report
-            ? `Daily Summary · ${displayValue(report.status)}`
-            : 'Daily Summary'}
-        </span>
+export function DailyReportView({ report, downloading = false, downloadError = null, onDownload }) {
+  const summary = report.dailySummary;
+  const figures = [
+    ['Transactions', summary.totalTransactions], ['Evaluated', summary.transactionsEvaluated], ['High risk', summary.highRiskTransactions, 'is-high'],
+    ['Average risk score', summary.averageRiskScore === null ? 'Not available' : summary.averageRiskScore], ['Active alerts', summary.activeAlerts], ['Reviewed alerts', summary.reviewedAlerts],
+  ];
+  const ready = report.status === 'COMPLETED';
+  return <section className="panel report-view" aria-labelledby="daily-report-heading">
+    <header className="report-view-header">
+      <div>
+        <p className="page-eyebrow">Daily audit summary · UTC day</p>
+        <h2 id="daily-report-heading">{utcDayLabel(report.periodStart)}</h2>
+        <div className="detail-title-row"><Badge tone="info">Organization</Badge><Badge tone={reportStatusTone(report.status)} dot>{reportStatusLabel(report.status)}</Badge>
+          {report.reportVersion && <span className="muted report-view-meta">Version {report.reportVersion}</span>}</div>
+        {report.completedAt && <p className="muted report-view-meta">Completed <DateTime value={report.completedAt} /></p>}
       </div>
-
-      <CollectionPagination collection={collection} itemLabel="saved daily summaries" disabled={generating} />
-
-      {loading ? (
-        <ReportRequestState
-          title="Loading reports…"
-          message="Retrieving persisted reports from the audit service."
-        />
-      ) : error && !report ? (
-        <ReportRequestState
-          title="Reports could not be loaded."
-          message={error}
-          actionLabel="Try Again"
-          onAction={() => { setError(null); collection.resource.load(); }}
-        />
-      ) : !report ? (
-        <ReportRequestState
-          title={collection.total > 0 ? 'No reports on this page.' : 'No persisted reports are available.'}
-          message={collection.total > 0 ? 'Refresh or browse another saved reports page.' : 'Generate a report for the latest dated transaction day to begin.'}
-          actionLabel={collection.total > 0 ? 'Refresh' : generating ? 'Generating…' : 'Generate Report'}
-          onAction={collection.total > 0 ? () => collection.resource.load() : generateReport}
-        />
-      ) : (
-        <>
-          <section
-            className="card report-preview-intro"
-            aria-labelledby="report-information-heading"
-          >
-            <div>
-              <span className="report-section-eyebrow">
-                Persisted report
-              </span>
-              <h2 id="report-information-heading">
-                Report Information
-              </h2>
-              <dl className="report-information-list">
-                <div>
-                  <dt>Report</dt>
-                  <dd>
-                    <select
-                      className="select-input"
-                      value={report.id}
-                      onChange={(event) => {
-                        const selected = reports.find(
-                          (item) => item.id === event.target.value
-                        );
-                        setSelection({ report: selected ?? report });
-                      }}
-                    >
-                      {!reports.some((item) => item.id === report.id) && <option value={report.id}>{report.id} (generated; outside this saved page)</option>}
-                      {reports.map((item) => (
-                        <option value={item.id} key={item.id}>
-                          {item.id}
-                        </option>
-                      ))}
-                    </select>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Report Type</dt>
-                  <dd>{displayValue(report.type)}</dd>
-                </div>
-                <div>
-                  <dt>Report Status</dt>
-                  <dd>
-                    <span className="report-status-badge">
-                      {displayValue(report.status)}
-                    </span>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Period Start</dt>
-                  <dd>{formatUtcDate(report.periodStart)} UTC</dd>
-                </div>
-                <div>
-                  <dt>Period End</dt>
-                  <dd>
-                    {formatUtcDate(report.periodEnd)} UTC
-                    {' (exclusive)'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Completed</dt>
-                  <dd>
-                    <DateTime value={report.completedAt} utc />
-                  </dd>
-                </div>
-                <div>
-                  <dt>Report Version</dt>
-                  <dd>{displayValue(report.reportVersion)}</dd>
-                </div>
-              </dl>
-            </div>
-
-            <div className="report-actions">
-              <a
-                className="btn btn-secondary"
-                href="#daily-summary-heading"
-              >
-                View Daily Summary
-              </a>
-
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={generating}
-                onClick={generateReport}
-              >
-                <DocIcon
-                  width={15}
-                  height={15}
-                  aria-hidden="true"
-                />
-                {generating
-                  ? 'Generating…'
-                  : 'Generate Latest Activity'}
-              </button>
-
-              {downloadUrl && report.status === 'COMPLETED' && (
-                <button type="button" className="btn btn-secondary" onClick={downloadReport}>
-                  Download Excel
-                </button>
-              )}
-
-              {error && (
-                <p role="alert">{error}</p>
-              )}
-            </div>
-          </section>
-
-          <section
-            className="report-section"
-            aria-labelledby="daily-summary-heading"
-          >
-            <div className="report-section-header">
-              <div>
-                <span className="report-section-eyebrow">
-                  Authoritative daily activity
-                </span>
-                <h2 id="daily-summary-heading" tabIndex="-1">
-                  Daily Audit Summary
-                </h2>
-              </div>
-            </div>
-
-            <div className="report-summary-grid">
-              {summaryItems.map(([label, value, tone]) => (
-                <div
-                  className="card report-summary-item"
-                  key={label}
-                >
-                  <span>{label}</span>
-                  <strong className={`report-value-${tone}`}>
-                    {typeof value === 'number'
-                      ? value.toLocaleString('en-US')
-                      : value}
-                  </strong>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <div className="reports-two-column-grid">
-            <section
-              className="card report-detail-card"
-              aria-labelledby="risk-distribution-heading"
-            >
-              <div className="card-header">
-                <h2 id="risk-distribution-heading">
-                  Risk Distribution
-                </h2>
-              </div>
-
-              <div className="report-risk-list">
-                {report.riskDistribution.map((risk) => (
-                  <div
-                    className="report-risk-row"
-                    key={risk.key}
-                  >
-                    <span
-                      className={`risk-badge badge-${risk.key}`}
-                    >
-                      {risk.label}
-                    </span>
-                    <span>
-                      <strong>{risk.count}</strong> transactions
-                    </span>
-                    <strong>{risk.percentage}%</strong>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section
-              className="card report-detail-card"
-              aria-labelledby="alert-summary-heading"
-            >
-              <div className="card-header report-card-header-with-link">
-                <h2 id="alert-summary-heading">
-                  Alert Summary
-                </h2>
-                <Link className="card-header-link" to="/alerts">
-                  View All Alerts
-                </Link>
-              </div>
-
-              <dl className="report-alert-list">
-                {alertItems.map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          </div>
-
-          <section
-            className="card report-detail-card"
-            aria-labelledby="rule-summary-heading"
-          >
-            <div className="card-header">
-              <div>
-                <h2 id="rule-summary-heading">
-                  Audit Rule Summary
-                </h2>
-                <p>
-                  Violations recorded in authoritative evaluation
-                  snapshots.
-                </p>
-              </div>
-            </div>
-
-            {report.ruleSummary.length > 0 ? (
-              <div className="report-rule-list">
-                {report.ruleSummary.map((rule) => (
-                  <div
-                    className="report-rule-row"
-                    key={rule.id}
-                  >
-                    <span className="report-rule-id">
-                      {displayValue(rule.id)}
-                    </span>
-                    <strong>{displayValue(rule.name)}</strong>
-                    <span className="report-violation-count">
-                      {rule.violationCount}{' '}
-                      {rule.violationCount === 1
-                        ? 'violation'
-                        : 'violations'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="report-empty-state" role="status">
-                <h3>No rule violations were recorded.</h3>
-              </div>
-            )}
-          </section>
-
-          <section
-            className="card report-detail-card"
-            aria-labelledby="high-risk-heading"
-          >
-            <div className="card-header">
-              <div>
-                <h2 id="high-risk-heading">
-                  High-Risk Transactions
-                </h2>
-                <p>
-                  Transactions classified as high risk in this
-                  persisted report.
-                </p>
-              </div>
-              <Link
-                className="card-header-link"
-                to="/transactions"
-              >
-                Browse Transactions
-              </Link>
-            </div>
-
-            {report.highRiskTransactions.length > 0 ? (
-              <LegacyReportTransactions transactions={report.highRiskTransactions} />
-            ) : (
-              <div className="report-empty-state" role="status">
-                <h3>
-                  No high-risk transactions in this report.
-                </h3>
-                <p>
-                  High-risk transactions will appear after the next
-                  authoritative report generation.
-                </p>
-              </div>
-            )}
-          </section>
-        </>
-      )}
-    </>
-  );
+      <div className="report-view-actions" role="group" aria-label="Export summary">
+        {ready && <button type="button" className="btn btn-primary btn-sm" disabled={downloading} aria-busy={downloading} onClick={onDownload}><DownloadIcon aria-hidden="true" />{downloading ? 'Downloading Excel…' : 'Download Excel'}</button>}
+      </div>
+    </header>
+    {downloadError && <p role="alert" className="inline-alert">Excel download failed: {downloadError}</p>}
+    <article className="report-document" aria-label="Summary contents">
+      <section className="report-document-section" aria-labelledby="daily-summary-heading">
+        <h3 id="daily-summary-heading" tabIndex="-1">Daily totals</h3>
+        <dl className="report-figures" style={{ '--figure-cols': 3 }}>{figures.map(([label, value, tone]) => <div key={label} className={tone}><dt>{label}</dt><dd>{typeof value === 'number' ? value.toLocaleString('en-US') : value}</dd></div>)}</dl>
+      </section>
+      <div className="report-document-columns">
+        <section className="report-document-section" aria-labelledby="risk-distribution-heading">
+          <h3 id="risk-distribution-heading">Risk distribution</h3>
+          <ul className="distribution-legend">{report.riskDistribution.map((risk) => <li key={risk.key} className={`is-${risk.key}`}><span aria-hidden="true" />{risk.label}<strong>{risk.count.toLocaleString('en-US')} · {risk.percentage}%</strong></li>)}</ul>
+        </section>
+        <section className="report-document-section" aria-labelledby="alert-summary-heading">
+          <h3 id="alert-summary-heading">Alerts</h3>
+          <ul className="distribution-legend">{[['Total', report.alertSummary.total], ['Active', report.alertSummary.active], ['Reviewed', report.alertSummary.reviewed], ['High risk', report.alertSummary.high], ['Medium risk', report.alertSummary.medium]]
+            .map(([label, value]) => <li key={label}>{label}<strong>{value.toLocaleString('en-US')}</strong></li>)}</ul>
+        </section>
+      </div>
+      <section className="report-document-section" aria-labelledby="rule-summary-heading">
+        <h3 id="rule-summary-heading">Rule violations</h3>
+        {report.ruleSummary.length ? <ul className="report-rule-violations">{report.ruleSummary.map((rule) => <li key={rule.id}>
+          <span>{displayValue(rule.name)}</span><strong>{rule.violationCount.toLocaleString('en-US')}</strong>
+        </li>)}</ul> : <p className="report-document-note">No rule violations were recorded for this day.</p>}
+      </section>
+      <section className="report-document-section" aria-labelledby="high-risk-heading">
+        <h3 id="high-risk-heading">High-risk transactions</h3>
+        {report.highRiskTransactions.length ? <LegacyReportTransactions transactions={report.highRiskTransactions} />
+          : <p className="report-document-note">No high-risk transactions in this summary.</p>}
+      </section>
+    </article>
+  </section>;
 }
 
 export function LegacyReportTransactions({ transactions }) {
@@ -505,38 +225,15 @@ export function LegacyReportTransactions({ transactions }) {
           </tr>
         </thead>
         <tbody>
-          {transactions.map(
-            (transaction) => (
-              <tr key={transaction.id}>
-                <td data-label="Transaction ID">
-                  <Link
-                    to={`/transactions/${transaction.id}`}
-                    title={transaction.id}
-                  >
-                    {transactionReference(transaction.id)}
-                  </Link>
-                </td>
-                <td data-label="Vendor">
-                  {displayValue(transaction.vendor)}
-                </td>
-                <td data-label="Amount">
-                  {formatAmount(transaction.amount, transaction.currency)}
-                </td>
-                <td data-label="Risk Score">
-                  {formatScore(transaction.riskScore)}
-                </td>
-                <td data-label="Risk Level">
-                  <span
-                    className={riskStatusPillClass(
-                      'High Risk'
-                    )}
-                  >
-                    High Risk
-                  </span>
-                </td>
-              </tr>
-            )
-          )}
+          {transactions.map((transaction) => (
+            <tr key={transaction.id}>
+              <td data-label="Transaction ID"><Link to={`/transactions/${transaction.id}`} title={transaction.id}>{transactionReference(transaction.id)}</Link></td>
+              <td data-label="Vendor">{displayValue(transaction.vendor)}</td>
+              <td data-label="Amount">{formatAmount(transaction.amount, transaction.currency)}</td>
+              <td data-label="Risk Score">{formatScore(transaction.riskScore)}</td>
+              <td data-label="Risk Level"><span className={riskStatusPillClass('High Risk')}>High Risk</span></td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>

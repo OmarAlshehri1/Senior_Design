@@ -101,3 +101,9 @@
   .auth-form-panel { padding: var(--space-6) var(--space-5); border-radius: var(--radius-lg); }
   .auth-request-form { grid-template-columns: 1fr; }
 }
+/* Touch targets on phones. */
+@media (max-width: 767px) {
+  .auth-field input { min-height: 44px; }
+  .auth-password-toggle { min-height: 40px; min-width: 56px; }
+  .auth-text-action { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}

@@ -1,21 +1,41 @@
 import { useEffect, useState } from 'react';
 import { apiClient } from '../services/apiClient.js';
+import { Badge } from '../components/ui/Layout.jsx';
+import { DownloadIcon } from '../components/icons.jsx';
+import DateTime from '../components/DateTime.jsx';
+import { feedScopeLabel, FORMAT_LABELS, formatMoney, inclusiveDaysToUtcRange, saveBlob, utcRangeToInclusiveDays } from '../reports/reportModels.js';
+import '../reports/reports.css';
 
-const label = (value) => value.replaceAll('_', ' ').toLowerCase();
+const RULE_NAMES = Object.freeze({ segregation_of_duties: 'Segregation of Duties', approval_limits: 'Approval Limits', duplicate_payment: 'Duplicate Payments', invoice_splitting: 'Invoice Splitting', ghost_vendors: 'Ghost Vendors' });
+const COUNT_GROUPS = Object.freeze([
+  { title: 'Processing', keys: [['transactions', 'Transactions'], ['completed', 'Processed'], ['pending', 'Pending'], ['blocked', 'Blocked'], ['other_unprocessed', 'Other unprocessed']] },
+  { title: 'Evaluation', keys: [['combined_risk_scored', 'Combined risk scored'], ['combined_risk_unscored', 'Processed without combined risk'], ['failed_transactions', 'Flagged by rules']] },
+  { title: 'Exception review', keys: [['open_exceptions', 'Open'], ['in_review', 'In review'], ['closed_exceptions', 'Closed']] },
+]);
+const KNOWN = new Set(COUNT_GROUPS.flatMap((group) => group.keys.map(([key]) => key)));
+const readable = (value) => String(value).replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+const count = (value) => (Number.isFinite(value) ? value.toLocaleString('en-US') : 'Unavailable');
+
+// Source-scoped report of uploaded company transactions. This population is
+// separate from Business Reports and the main Dashboard.
 export default function FeedSummary({ source }) {
   const [teams, setTeams] = useState([]);
   const [team, setTeam] = useState('');
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
+  const [mode, setMode] = useState('all');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [report, setReport] = useState(null);
   const [filters, setFilters] = useState(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [downloading, setDownloading] = useState(null);
+  const [downloadError, setDownloadError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [allDepartments, setAllDepartments] = useState(false);
   const [request, setRequest] = useState({ query: { source_id: source } });
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(''); setReport(null);
+    setLoading(true); setError('');
     apiClient.get('/feed-review/summary', { query: request.query })
       .then((data) => { if (active) { setReport(data); setFilters(request.query); } })
       .catch((err) => { if (active) setError(err.message); })
@@ -25,61 +45,113 @@ export default function FeedSummary({ source }) {
   useEffect(() => {
     let active = true;
     apiClient.get('/feed-review/exception-teams', { query: { source_id: source } })
-      .then((data) => { if (active) setTeams(data.items); })
+      .then((data) => { if (active) setTeams(Array.isArray(data?.items) ? data.items : []); })
       .catch(() => { if (active) setTeams([]); });
     return () => { active = false; };
   }, [source]);
-  async function generate(event) {
+  function update(event) {
     event.preventDefault();
-    if (!!start !== !!end || (start && start >= end)) { setError('Supply both dates in increasing order, or leave both empty.'); return; }
-    const query = { source_id: source, team_id: team || undefined,
-      period_start: start ? `${start}T00:00:00Z` : undefined, period_end: end ? `${end}T00:00:00Z` : undefined };
-    setRequest({ query });
+    const period = mode === 'range' ? inclusiveDaysToUtcRange(from, to) : { ok: true, range: null };
+    if (!period.ok) { setFormError(period.error); return; }
+    setFormError('');
+    setRequest({ query: { source_id: source, team_id: team || undefined, ...period.range } });
   }
   async function download(format) {
-    setBusy(true); setError('');
-    try {
-      const blob = await apiClient.getFile('/feed-review/summary/download', { query: { ...filters, format } });
-      const url = URL.createObjectURL(blob), anchor = document.createElement('a');
-      anchor.href = url; anchor.download = `Feed-Summary.${format}`; anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) { setError(err.message); }
-    finally { setBusy(false); }
+    if (downloading || !filters) return;
+    setDownloading(format); setDownloadError('');
+    try { saveBlob(await apiClient.getFile('/feed-review/summary/download', { query: { ...filters, format } }), `Feed-Summary-${source}.${format}`); }
+    catch (err) { setDownloadError(`${FORMAT_LABELS[format]} download failed: ${err.message}`); }
+    finally { setDownloading(null); }
   }
-  return <section aria-label="Feed summary report"><h2>Feed summary report</h2>
-    <p>Admin source reports cover canonical transactions. Team reports cover assigned exceptions; the Supervisor review queue covers their team's exceptions and unassigned exceptions. Receipt dates determine the period.</p>
-    <form onSubmit={generate}>
-      <label className="field">Team <select value={team} onChange={(event) => setTeam(event.target.value)}><option value="">My default report scope</option>
-        {teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label className="field">Arrival start date (UTC, inclusive) <input type="date" value={start} onChange={(event) => setStart(event.target.value)} /></label>
-      <label className="field">Arrival end date (UTC, exclusive) <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} /></label>
-      <button className="btn btn-secondary" type="submit" disabled={busy || loading}>{loading ? 'Loading summary…' : 'Refresh report'}</button>
+  const days = report ? utcRangeToInclusiveDays(report.period_start, report.period_end) : null;
+  const teamName = report?.team_id ? teams.find((item) => item.id === report.team_id)?.name ?? 'Selected team' : null;
+  const extraCounts = report ? Object.entries(report.counts ?? {}).filter(([key]) => !KNOWN.has(key)) : [];
+
+  return <section className="feed-summary" aria-labelledby="feed-summary-heading" aria-busy={loading}>
+    <header className="feed-summary-header">
+      <div>
+        <p className="page-eyebrow">Feed summary · Uploaded source data</p>
+        <h2 id="feed-summary-heading">Summary report for {source}</h2>
+        <p className="muted">Covers transactions uploaded to this source only. They are not part of Business Reports or the main Dashboard.</p>
+      </div>
+      {report && <div className="report-view-actions" role="group" aria-label="Export feed summary">
+        {['pdf', 'xlsx', 'html'].map((format) => <button key={format} type="button" className={`btn ${format === 'pdf' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
+          disabled={Boolean(downloading) || loading} aria-busy={downloading === format} onClick={() => download(format)}>
+          <DownloadIcon aria-hidden="true" />{downloading === format ? `Preparing ${FORMAT_LABELS[format]}…` : `Download ${FORMAT_LABELS[format]}`}
+        </button>)}
+      </div>}
+    </header>
+
+    <form className="feed-summary-filters" onSubmit={update}>
+      <label className="field"><span className="field-label">Team</span>
+        <select value={team} onChange={(event) => setTeam(event.target.value)}><option value="">Default scope for my role</option>
+          {teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <fieldset className="report-period-choice is-inline">
+        <legend>Arrival period</legend>
+        <label className="report-radio"><input type="radio" name="feed-period" checked={mode === 'all'} onChange={() => setMode('all')} /><span>All arrivals</span></label>
+        <label className="report-radio"><input type="radio" name="feed-period" checked={mode === 'range'} onChange={() => setMode('range')} /><span>Date range</span></label>
+      </fieldset>
+      {mode === 'range' && <>
+        <label className="field"><span className="field-label">From</span><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+        <label className="field"><span className="field-label">To (included)</span><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
+      </>}
+      <button className="btn btn-secondary" type="submit" disabled={loading}>{loading && report ? 'Updating…' : 'Update summary'}</button>
     </form>
-    {error && <div role="alert"><p>{error}</p><button className="btn btn-secondary" onClick={() => setRequest({ query: request.query })}>Retry summary</button></div>}
-    {loading && <p className="feed-status" role="status">Loading summary…</p>}{busy && <p role="status">Preparing download…</p>}
-    {report && <>
-      <p>Scope: {report.scope} · As of: {new Date(report.as_of).toLocaleString()}</p>
-      <p>Period: {report.period_start || 'All arrivals'} to {report.period_end || 'present'} · Team: {report.team_id || 'Default scope'}</p>
-      <h3>Processing, risk coverage and review states</h3>
-      <dl>{Object.entries(report.counts).map(([key, value]) => <div key={key}><dt>{label(key)}</dt><dd data-summary-count={key}>{value}</dd></div>)}</dl>
-      <h3>Recorded payment amounts by currency</h3><p>Recorded amounts are not losses. No currency conversion or combined currency total.</p>
-      <div className="table-wrap"><table className="data-table feed-summary-table" aria-label="Summary currencies"><thead><tr><th>Currency</th><th>Transactions</th><th>Amounts recorded</th><th>Total recorded amount</th><th>Failed transaction amount</th></tr></thead>
-        <tbody>{report.currencies.map((item) => <tr key={item.currency || 'unspecified'}><td>{item.currency || 'Unspecified'}</td><td>{item.transactions}</td><td>{item.amounts_recorded}</td><td>{item.recorded_amount ?? 'Unavailable'}</td><td>{item.failed_recorded_amount ?? 'No recorded amount'}</td></tr>)}</tbody></table></div>
-      <h3>Department / category breakdown</h3>
-      <p>Departments come from the imported classification. Missing values are Uncategorized. Amounts remain separate for each currency.</p>
-      {Array.isArray(report.departments) ? <>
-        <p>Showing {report.departments.length} of {report.departments_group_count} department/currency groups{report.departments_truncated ? ` (largest ${report.departments_limit} groups)` : ''}.</p>
-        <div className="table-container"><table className="data-table feed-summary-table" aria-label="Summary departments"><thead><tr><th>Department / category</th><th>Currency</th><th>Transactions</th><th>Processed</th><th>Flagged by rules</th><th>Recorded amount</th></tr></thead>
-          <tbody>{report.departments.map((item) => <tr key={JSON.stringify([item.category, item.currency])}>
-            <td>{item.category}</td><td>{item.currency || 'Unspecified'}</td><td>{item.transactions}</td><td>{item.completed}</td><td>{item.failed_transactions}</td><td>{item.recorded_amount ?? 'Unavailable'}</td>
-          </tr>)}</tbody></table></div>
-        {!report.departments.length && <p>No department groups in this report scope.</p>}
-      </> : <p>Department breakdown is unavailable for this report.</p>}
-      <h3>Saved rule outcomes</h3><div className="table-wrap"><table className="data-table feed-summary-table" aria-label="Summary rules"><thead><tr><th>Rule</th><th>Passed</th><th>Failed</th><th>Not evaluated</th><th>Missing or unknown outcome</th></tr></thead>
-        <tbody>{report.rules.map((rule) => <tr key={rule.rule_key}><td>{label(rule.rule_key)}</td><td>{rule.passed}</td><td>{rule.failed}</td><td>{rule.not_evaluated}</td><td>{rule.missing_or_unknown}</td></tr>)}</tbody></table></div>
-      <p>{report.schedule_truncated ? 'Schedule truncated. ' : ''}Schedule: latest {report.schedule.length} of {report.counts.transactions} transactions (maximum {report.schedule_limit}). Aggregate totals cover the full authorized report population.</p>
-      <p>Each download generates a fresh snapshot using these report filters and rechecks access. New arrivals or review changes may change the exported totals.</p>
-      {['html', 'xlsx', 'pdf'].map((format) => <button className="btn btn-secondary" type="button" key={format} disabled={busy} onClick={() => download(format)}>Summary {format.toUpperCase()}</button>)}
-    </>}
+    {formError && <p role="alert" className="inline-alert">{formError}</p>}
+    {downloadError && <p role="alert" className="inline-alert">{downloadError}</p>}
+    {downloading && <p className="inline-status" role="status">Preparing {FORMAT_LABELS[downloading]}… Each download builds a fresh snapshot with these filters.</p>}
+    {error && <div role="alert" className="inline-alert"><p>{report ? `Couldn't update the summary. Showing the last loaded report. ${error}` : `The summary couldn't be loaded. ${error}`}</p>
+      <button className="btn btn-secondary btn-sm" type="button" onClick={() => setRequest({ query: request.query })}>Retry summary</button></div>}
+    {loading && !report && <p className="feed-status" role="status">Loading summary…</p>}
+
+    {report && <div className={`feed-summary-body${loading ? ' is-refreshing' : ''}`}>
+      <dl className="feed-summary-meta">
+        <div><dt>Scope</dt><dd><Badge tone="info">{feedScopeLabel(report.scope)}</Badge>{teamName && <span>{teamName}</span>}</dd></div>
+        <div><dt>Arrival period (UTC)</dt><dd>{days ? `${days.from} – ${days.to}` : 'All arrivals'}</dd></div>
+        <div><dt>As of</dt><dd><DateTime value={report.as_of} /></dd></div>
+      </dl>
+
+      <div className="feed-count-groups">{COUNT_GROUPS.map((group) => <section key={group.title} className="feed-count-group" aria-label={group.title}>
+        <h3>{group.title}</h3>
+        <dl>{group.keys.map(([key, labelText]) => <div key={key}><dt>{labelText}</dt><dd data-summary-count={key}>{count(report.counts?.[key])}</dd></div>)}</dl>
+      </section>)}
+      {extraCounts.length > 0 && <section className="feed-count-group" aria-label="Other counts"><h3>Other</h3>
+        <dl>{extraCounts.map(([key, value]) => <div key={key}><dt>{readable(key)}</dt><dd data-summary-count={key}>{count(value)}</dd></div>)}</dl></section>}
+      </div>
+
+      <section className="feed-summary-section" aria-labelledby="feed-rules-heading">
+        <h3 id="feed-rules-heading">Rule outcomes</h3>
+        <div className="table-wrap"><table className="data-table feed-summary-table" aria-label="Summary rules"><thead><tr><th>Control</th><th className="numeric">Passed</th><th className="numeric">Failed</th><th className="numeric">Not evaluated</th><th className="numeric">Missing or unknown</th></tr></thead>
+          <tbody>{(report.rules ?? []).map((rule) => <tr key={rule.rule_key}><td data-label="Control">{RULE_NAMES[rule.rule_key] ?? readable(rule.rule_key)}</td><td data-label="Passed" className="numeric">{count(rule.passed)}</td>
+            <td data-label="Failed" className="numeric">{count(rule.failed)}</td><td data-label="Not evaluated" className="numeric">{count(rule.not_evaluated)}</td><td data-label="Missing or unknown" className="numeric">{count(rule.missing_or_unknown)}</td></tr>)}</tbody></table></div>
+      </section>
+
+      <section className="feed-summary-section" aria-labelledby="feed-currency-heading">
+        <h3 id="feed-currency-heading">Recorded amounts by currency</h3>
+        <p className="muted">Each currency is totaled separately; there is no conversion or combined total. Recorded amounts are not losses.</p>
+        {report.currencies?.length ? <div className="table-wrap"><table className="data-table feed-summary-table" aria-label="Summary currencies"><thead><tr><th>Currency</th><th className="numeric">Transactions</th><th className="numeric">With an amount</th><th className="numeric">Recorded total</th><th className="numeric">Flagged by rules</th></tr></thead>
+          <tbody>{report.currencies.map((item) => <tr key={item.currency || 'unspecified'}><td data-label="Currency">{item.currency || 'Unspecified'}</td><td data-label="Transactions" className="numeric">{count(item.transactions)}</td><td data-label="With an amount" className="numeric">{count(item.amounts_recorded)}</td>
+            <td data-label="Recorded total" className="numeric">{item.recorded_amount != null ? formatMoney(item.recorded_amount, item.currency) : 'Unavailable'}</td><td data-label="Flagged by rules" className="numeric">{item.failed_recorded_amount != null ? formatMoney(item.failed_recorded_amount, item.currency) : 'None recorded'}</td></tr>)}</tbody></table></div>
+          : <p className="muted">No currency amounts in this scope.</p>}
+      </section>
+
+      <section className="feed-summary-section" aria-labelledby="feed-department-heading">
+        <h3 id="feed-department-heading">Departments and categories</h3>
+        {Array.isArray(report.departments) ? <>
+          {report.departments_truncated && <p className="report-truncation" role="note">Showing the largest {count(report.departments_limit)} of {count(report.departments_group_count)} department and currency groups. Exports include the same groups.</p>}
+          {report.departments.length ? <div className="table-container"><table className="data-table feed-summary-table" aria-label="Summary departments"><thead><tr><th>Department / category</th><th>Currency</th><th className="numeric">Transactions</th><th className="numeric">Processed</th><th className="numeric">Flagged by rules</th><th className="numeric">Recorded amount</th></tr></thead>
+            <tbody>{(allDepartments ? report.departments : report.departments.slice(0, 10)).map((item) => <tr key={JSON.stringify([item.category, item.currency])}>
+              <td data-label="Department / category">{item.category || 'Uncategorized'}</td><td data-label="Currency">{item.currency || 'Unspecified'}</td><td data-label="Transactions" className="numeric">{count(item.transactions)}</td><td data-label="Processed" className="numeric">{count(item.completed)}</td><td data-label="Flagged by rules" className="numeric">{count(item.failed_transactions)}</td>
+              <td data-label="Recorded amount" className="numeric">{item.recorded_amount != null ? formatMoney(item.recorded_amount, item.currency) : 'Unavailable'}</td>
+            </tr>)}</tbody></table></div> : <p className="muted">No department groups in this scope.</p>}
+          {report.departments.length > 10 && <button type="button" className="btn btn-ghost btn-sm feed-summary-more" aria-expanded={allDepartments} onClick={() => setAllDepartments((value) => !value)}>
+            {allDepartments ? 'Show the largest 10' : `Show all ${report.departments.length.toLocaleString('en-US')} listed groups`}</button>}
+        </> : <p className="muted">Department breakdown is unavailable for this report.</p>}
+      </section>
+
+      <p className={report.schedule_truncated ? 'report-truncation' : 'muted'} role={report.schedule_truncated ? 'note' : undefined}>
+        {report.schedule_truncated ? 'Schedule truncated: ' : ''}the transaction schedule in exports lists the latest {count(report.schedule?.length)} of {count(report.counts?.transactions)} transactions (maximum {count(report.schedule_limit)}). Totals above cover every transaction in scope.
+      </p>
+    </div>}
   </section>;
 }

@@ -1,0 +1,188 @@
+// EXPO Phase 9 end-to-end UI flows against a local mock API (no production).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { chromePath, launchFixtureBrowser } from './fixtures/cdpBrowser.js';
+
+const SCREENSHOTS = process.env.PHASE9_SCREENSHOT;
+const WIDTHS = [1920, 1440, 1024, 768, 430, 390];
+
+test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle and live input across viewports', { skip: !existsSync(chromePath), timeout: 240000 }, async () => {
+  const session = await launchFixtureBrowser({
+    name: 'phase9', adapter: fileURLToPath(new URL('./fixtures/notificationsApi.js', import.meta.url)), entry: '/test/fixtures/phaseNineBrowser.jsx',
+    routes: ['/', '/alerts', '/team-activity', '/transactions', '/reports', '/ai-model', '/vendors', '/profile'],
+  });
+  const { origin, cdp, evaluate, waitFor, settle, navigate, browserErrors, pause } = session;
+  const text = () => evaluate('document.body.innerText');
+  const calls = (filter) => evaluate(`window.fixture.calls.filter(c => ${filter}).length`);
+  const clickText = (label, scope = 'document') => evaluate(`(() => { const el = [...${scope}.querySelectorAll('button,a')].find(n => n.textContent.trim() === ${JSON.stringify(label)} || n.getAttribute('aria-label') === ${JSON.stringify(label)}); if (!el || el.disabled) throw new Error('Unavailable: ' + ${JSON.stringify(label)}); el.click(); })()`);
+  const setValue = (selector, value) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); })()`);
+  // Identity switches happen on the Dashboard (every role may open it), then navigate.
+  const as = async (who, path) => {
+    await navigate('/'); await settle();
+    await evaluate(`window.fixture.change(${JSON.stringify(who)})`);
+    await waitFor(`document.querySelector('.topbar-identity')?.textContent.includes(${JSON.stringify({ admin: 'Local Admin', sup: 'Sara Supervisor', ali: 'Ali Auditor' }[who])})`);
+    await navigate(path); await settle();
+  };
+  const viewports = async (stage, check = async () => {}) => {
+    for (const width of WIDTHS) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height: width < 768 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 768 });
+      await settle(); await pause(240);
+      const layout = await evaluate("({ scroll: document.documentElement.scrollWidth, inner: innerWidth, topbar: (() => { const t = document.querySelector('.topbar'); return t ? t.scrollWidth > t.clientWidth + 1 : false; })() })");
+      assert.ok(layout.scroll <= layout.inner, `${stage}: horizontal overflow at ${width} (${layout.scroll} > ${layout.inner})`);
+      assert.equal(layout.topbar, false, `${stage}: topbar overflow at ${width}`);
+      await check(width);
+      if (SCREENSHOTS) {
+        const capture = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+        await writeFile(`${SCREENSHOTS}-${stage}-${width}.png`, Buffer.from(capture.data, 'base64'));
+      }
+    }
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await settle();
+  };
+  try {
+    await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await cdp('Page.navigate', { url: `${origin}/` });
+    await waitFor("document.querySelector('.kpi-card') && document.body.innerText.includes('47,532')");
+    assert.equal(await evaluate("document.querySelectorAll('.risk-warning').length"), 0, 'no warning without a confirmed notification');
+
+    // FLOW A: a confirmed HIGH risk-alert notification → prominent warning → Review opens the authorized alert.
+    await evaluate("window.fixture.alerts.unshift({ id: 'AL-901', transaction_id: 'TX-0002', severity: 'HIGH', title: 'Approval limit exceeded', risk_score: 92, status: 'ACTIVE', created_at: new Date().toISOString(), rule_keys: ['approval_limits'], assignment: null }); window.fixture.add('admin', { id: 'n-high', type: 'HIGH_RISK_ALERT', priority: 'HIGH', title: 'High-risk alert created', message: 'Transaction TX-0002 requires priority review.', resourceType: 'ALERT', resourceId: 'AL-901' }); window.fixture.emit()");
+    await waitFor("document.querySelector('.risk-warning-high')");
+    const box = await evaluate("(() => { const r = document.querySelector('.risk-warning').getBoundingClientRect(); return { top: r.top, height: r.height }; })()");
+    assert.ok(box.top < 220, `warning sits near the top (${box.top})`);
+    assert.match(await evaluate("document.querySelector('.risk-warning').innerText"), /HIGH RISK[\s\S]*High-risk alert created[\s\S]*TX-0002 requires priority review/i);
+    assert.equal(await evaluate("document.querySelectorAll('.toast-live').length"), 0, 'announced once, by the warning');
+    await viewports('warning-high', async (width) => {
+      const actions = await evaluate("[...document.querySelectorAll('.risk-warning button')].map(b => ({ text: b.textContent.trim(), h: b.getBoundingClientRect().height, visible: b.checkVisibility() }))");
+      assert.deepEqual(actions.map((a) => a.text), ['Review', 'Dismiss']);
+      if (width < 768) assert.ok(actions.every((a) => a.h >= 44), `warning touch targets at ${width}`);
+    });
+    await clickText('Review');
+    await waitFor("location.pathname === '/alerts' && location.search.includes('alert=AL-901')");
+    await waitFor("!document.querySelector('.risk-warning')");
+    assert.equal(await calls("c.method === 'PATCH' && c.path === '/notifications/n-high/read'"), 1, 'Review opens the notification (marks it read)');
+    assert.equal(await calls("c.method === 'POST' && c.path.startsWith('/alerts')"), 0, 'Review never reviews or resolves the alert');
+
+    // MEDIUM: clear but calmer; Dismiss is visual only.
+    await evaluate("window.fixture.add('admin', { id: 'n-medium', type: 'MEDIUM_RISK_ALERT', priority: 'NORMAL', title: 'Medium-risk alert created', message: 'Transaction TX-0003 should be reviewed.', resourceType: 'ALERT', resourceId: 'AL-900' }); window.fixture.emit()");
+    await waitFor("document.querySelector('.risk-warning-medium')");
+    assert.equal(await evaluate("document.querySelector('.risk-warning [role=status]')?.getAttribute('aria-live')"), 'polite');
+    const colors = await evaluate("getComputedStyle(document.querySelector('.risk-warning')).backgroundColor");
+    assert.notEqual(colors, 'rgb(183, 50, 50)', 'MEDIUM is visibly less severe than HIGH');
+    await viewports('warning-medium');
+    await clickText('Dismiss warning (the alert stays open)');
+    await waitFor("!document.querySelector('.risk-warning')");
+    assert.equal(await calls("c.method === 'PATCH' && c.path === '/notifications/n-medium/read'"), 0, 'Dismiss does not mark anything read');
+    assert.equal(await calls("c.method !== 'GET' && c.path.startsWith('/alerts')"), 0);
+
+    // FLOW B: Supervisor assigns vendor, category and transaction scope; Auditor sees the union; revoke removes it.
+    await as('sup', '/team-activity');
+    await waitFor("document.querySelector('#team-scope-heading')");
+    await evaluate("(() => { const select = [...document.querySelectorAll('.team-scope-area select')][0]; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'ali'); select.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await waitFor("document.querySelector('.audit-scope-add') && document.querySelectorAll('.audit-scope-result-list li').length === 20");
+    assert.match(await evaluate("document.querySelector('.audit-scope-truncated').textContent"), /Refine the search/, 'large vendor lists are searched, not dumped');
+    await setValue('.audit-scope-search input', 'Vendor A');
+    await waitFor("document.querySelectorAll('.audit-scope-result-list li').length === 1");
+    await clickText('Assign vendor Vendor A to Ali Auditor');
+    await waitFor("[...document.querySelectorAll('.audit-scope-chip strong')].some(n => n.textContent === 'Vendor A')");
+    await evaluate("document.querySelector('.audit-scope-type input[value=CATEGORY]').click()");
+    await setValue('.audit-scope-search input', 'trav');
+    await waitFor("document.querySelectorAll('.audit-scope-result-list li').length === 1");
+    await clickText('Assign category Travel to Ali Auditor');
+    await waitFor("[...document.querySelectorAll('.audit-scope-chip strong')].some(n => n.textContent === 'Travel')");
+    await evaluate("document.querySelector('.audit-scope-type input[value=TRANSACTION]').click()");
+    await setValue('.audit-scope-search input', 'TX-0003');
+    await waitFor("document.querySelectorAll('.audit-scope-result-list li').length === 1");
+    await clickText('Assign transaction TX-0003 to Ali Auditor');
+    await waitFor("document.querySelectorAll('.audit-scope-chip').length === 3");
+    assert.deepEqual(await evaluate("window.fixture.calls.filter(c => c.method === 'POST' && c.path === '/audit-scope/auditors/ali').map(c => c.body)"),
+      [{ scope_type: 'VENDOR', target: '101' }, { scope_type: 'CATEGORY', target: 'Travel' }, { scope_type: 'TRANSACTION', target: 'TX-0003' }]);
+    assert.match(await evaluate("document.querySelector('.audit-scope').innerText"), /Vendor A[\s\S]*ID V-A/, 'readable labels, raw IDs secondary');
+    await viewports('scope-assignment', () => evaluate("document.querySelector('.audit-scope').scrollIntoView({ block: 'start' })"));
+
+    await as('ali', '/transactions');
+    await waitFor("document.body.innerText.includes('TX-0012')");
+    const union = await evaluate("[...new Set(document.body.innerText.match(/TX-\\d{4}/g))].sort()");
+    assert.deepEqual(union, ['TX-0001', 'TX-0002', 'TX-0003', 'TX-0005', 'TX-0006', 'TX-0009', 'TX-0010', 'TX-0012'], 'Vendor A rows + Travel rows + direct + alert grant');
+    await navigate('/profile');
+    await waitFor("document.querySelectorAll('.audit-scope-chip').length === 3");
+    assert.equal(await evaluate("!!document.querySelector('.audit-scope-add') || !!document.querySelector('.audit-scope-chip-remove')"), false, 'Auditor reads own scope without management controls');
+
+    await as('sup', '/team-activity');
+    await waitFor("document.querySelector('.team-scope-area select')");
+    await evaluate("(() => { const select = document.querySelector('.team-scope-area select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'ali'); select.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await waitFor("document.querySelectorAll('.audit-scope-chip').length === 3");
+    await clickText('Revoke vendor Vendor A');
+    await clickText('Revoke');
+    await waitFor("document.querySelectorAll('.audit-scope-chip').length === 2");
+    await as('ali', '/transactions');
+    await waitFor("document.body.innerText.includes('TX-0012') && !document.body.innerText.includes('TX-0001')");
+    assert.deepEqual(await evaluate("[...new Set(document.body.innerText.match(/TX-\\d{4}/g))].sort()"), ['TX-0002', 'TX-0003', 'TX-0006', 'TX-0010', 'TX-0012']);
+
+    // FLOW C: Uploaded Data workspace end to end, then Return to Connected Data.
+    await as('admin', '/');
+    await waitFor("document.querySelector('.workspace-bar select')");
+    const connectedSummaryCalls = await calls("c.path === '/dashboard/summary'");
+    await setValue('.workspace-bar select', 'acme-upload-2026');
+    await waitFor("document.body.innerText.includes('Uploaded transactions') && document.body.innerText.includes('1,240')");
+    assert.match(await text(), /Uploaded data[\s\S]*acme-upload-2026/);
+    assert.doesNotMatch(await evaluate("document.querySelector('main').innerText"), /47,532/, 'connected numbers never appear in the uploaded dashboard');
+    assert.equal(await calls("c.path === '/dashboard/summary'"), connectedSummaryCalls, 'uploaded dashboard reads Feed endpoints only');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h => h.textContent)"),
+      ['Processing status', 'Evaluation and risk coverage', 'Control outcomes', 'Exceptions and review', 'Departments and categories', 'Currencies']);
+    assert.equal(await evaluate("[...document.querySelectorAll('.sidebar-link')].some(l => l.textContent.trim() === 'Exceptions')"), true);
+    assert.equal(await evaluate("[...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Return to Connected Data').length"), 1, 'one Return action, in the workspace bar');
+    await viewports('uploaded-dashboard');
+    await viewports('uploaded-dashboard-lower', () => evaluate("document.querySelector('.area-rules').scrollIntoView({ block: 'start' })"));
+    await evaluate('scrollTo(0, 0)');
+    await navigate('/transactions');
+    await waitFor("document.body.innerText.includes('ACME-1000')");
+    assert.match(await text(), /Uploaded data[\s\S]*Transactions[\s\S]*Rule score[\s\S]*AI score[\s\S]*Combined risk[\s\S]*Risk level[\s\S]*Coverage/);
+    assert.equal(await evaluate("!!document.querySelector('.feed-review-toolbar')"), false, 'source is fixed by the workspace');
+    await viewports('uploaded-transactions');
+    await navigate('/alerts');
+    await waitFor("document.querySelector('h1')?.textContent === 'Exceptions'");
+    assert.match(await text(), /feed exceptions, not application alerts/i);
+    await navigate('/reports');
+    await waitFor("document.querySelector('#feed-summary-heading') && document.querySelector('[data-summary-count=transactions]')");
+    await clickText('Download PDF');
+    await waitFor("window.fixture.calls.some(c => c.method === 'FILE' && c.path === '/feed-review/summary/download' && c.query.format === 'pdf')");
+    await viewports('uploaded-reports');
+    await navigate('/vendors');
+    await waitFor("document.querySelector('.workspace-context')?.textContent.includes('uses connected data')");
+    await clickText('Return to Connected Data');
+    await navigate('/');
+    await waitFor("document.body.innerText.includes('47,532') && !document.querySelector('.workspace-bar.is-uploaded')");
+    assert.equal(await evaluate("[...document.querySelectorAll('.sidebar-link')].some(l => l.textContent.trim() === 'Alerts')"), true);
+    assert.equal(await calls("c.method === 'DELETE' && c.path.includes('feed')"), 0, 'switching never deletes uploaded evidence');
+
+    // FLOW E: AI lifecycle → live inference → complete live input with prominent timing.
+    await navigate('/ai-model');
+    await waitFor("document.querySelectorAll('.model-pipeline li').length === 7");
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.model-pipeline h3')].map(h => h.textContent)"),
+      ['Historical Transactions', 'Feature Preparation', 'Offline Training', 'Validation', 'Testing', 'Approved Model', 'Live Inference']);
+    await waitFor("document.querySelector('.model-pipeline li.is-live .model-stage-status').textContent === 'Running now'");
+    assert.doesNotMatch(await text(), /Start training|Train now|Retrain/);
+    await viewports('ai-model');
+    await clickText('Run a live transaction');
+    await waitFor("document.querySelector('[role=dialog] .live-example')");
+    await evaluate("document.querySelector('.live-example').click()");
+    await waitFor("document.querySelector('.live-readiness.is-complete')");
+    await viewports('live-input', async (width) => {
+      if (width < 768) assert.deepEqual(await evaluate("[...document.querySelectorAll('[role=dialog] button,[role=dialog] input')].filter(el => el.checkVisibility() && el.getBoundingClientRect().height > 0 && el.getBoundingClientRect().height < 44).map(el => el.name || el.textContent)"), [], `live dialog touch targets at ${width}`);
+    });
+    await clickText('Process transaction');
+    await waitFor("document.querySelector('.live-timing')");
+    assert.match(await evaluate("document.querySelector('.live-result').innerText"), /API response time[\s\S]*\d+\.\d\d s[\s\S]*Browser-measured/i);
+    const posted = await evaluate("window.fixture.calls.find(c => c.method === 'POST' && c.path === '/transactions').body");
+    for (const key of ['timestamp', 'vendor_id', 'vendor_name', 'invoice_number', 'category', 'amount', 'currency', 'created_by', 'approved_by', 'approver_role', 'approval_limit']) assert.notEqual(posted[key], null, key);
+    await viewports('live-result');
+    assert.equal(await calls("c.method === 'UNEXPECTED'"), 0, JSON.stringify(await evaluate("window.fixture.calls.filter(c => c.method === 'UNEXPECTED')")));
+    assert.deepEqual(browserErrors, []);
+  } finally {
+    await session.close();
+  }
+});

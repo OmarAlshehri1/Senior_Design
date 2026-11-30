@@ -5,7 +5,7 @@ import { ALERT_RULE_OPTIONS, buildAlertRows } from '../utils/alerts.js';
 import usePagedResource from '../hooks/usePagedResource.js';
 import CollectionPagination from '../components/CollectionPagination.jsx';
 import { alertsService } from '../services/alertsService.js';
-import { liveConnectionStatus } from '../services/liveConnection.js';
+import LiveStatusChip from '../components/LiveStatus.jsx';
 import useArrivalHighlight from '../hooks/useArrivalHighlight.js';
 import AssignmentDialog from '../components/AssignmentDialog.jsx';
 import useAuthorization from '../auth/useAuthorization.js';
@@ -56,15 +56,7 @@ export function AlertFilters({ summary, activeCount, onClear, advanced, ruleFilt
   </FilterBar>;
 }
 
-// Truthful stream state; nothing is shown when the connection state is unknown.
-export function AlertsLiveStatus({ state }) {
-  const live = liveConnectionStatus(state);
-  if (!live) return null;
-  return <span className={`live-status-chip is-${live.tone}`} title={live.description}>
-    <span className="live-status-dot" aria-hidden="true" />{live.label === 'Live' ? 'Live updates' : live.label}
-    <span className="sr-only"> {live.description}</span>
-  </span>;
-}
+export { LiveStatusChip as AlertsLiveStatus };
 
 export default function Alerts() {
   const navigate = useNavigate();
@@ -216,7 +208,7 @@ export default function Alerts() {
     <div className="page alerts-page">
       <PageHeader title="Alerts" description="Payments flagged for auditor review, newest first."
         actions={<>
-          <AlertsLiveStatus state={realtimeState} />
+          <LiveStatusChip state={realtimeState} />
           <button type="button" className="btn btn-secondary" onClick={refreshAlerts} disabled={collection.status === 'loading'}>
             <RefreshIcon width={15} height={15} aria-hidden="true" />{backgroundRefresh ? 'Updating…' : 'Refresh'}
           </button>

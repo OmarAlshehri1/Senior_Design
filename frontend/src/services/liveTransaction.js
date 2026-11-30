@@ -10,12 +10,42 @@ export function newLiveTransactionId() {
   const date = ['year', 'month', 'day'].map((key) => parts.find((part) => part.type === key).value).join('');
   return `EXPO-${date}-${crypto.randomUUID().replaceAll('-', '').slice(0, 20).toUpperCase()}`;
 }
+// Local wall-clock time in the `datetime-local` input format (seconds precision).
+export function localDateTimeInput(date = new Date()) {
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+const exampleInvoice = () => `INV-EXPO-${crypto.randomUUID().replaceAll('-', '').slice(0, 8).toUpperCase()}`;
 export const emptyLiveTransaction = () => ({ id: newLiveTransactionId(), vendor_name: '', vendor_id: '', amount: '', currency: 'SAR', category: '', invoice_number: '', created_by: '', approved_by: '', approver_role: '', approval_limit: '', timestamp: '' });
+// Input-only examples. Each fills every rule-relevant field so no control is
+// skipped merely for missing data. The server alone decides the outcome.
 export const LIVE_EXAMPLES = Object.freeze({
-  purchase: { label: 'Standard purchase', fields: { vendor_name: 'Example office supplier', amount: '250', category: 'Office Supplies' } },
-  approval: { label: 'Approval review example', fields: { vendor_name: 'Example equipment supplier', amount: '1500', category: 'Equipment', approval_limit: '1000', created_by: 'example-preparer', approved_by: 'example-approver', approver_role: 'Manager' } },
-  vendor: { label: 'Vendor review example', fields: { vendor_name: 'Example new supplier', vendor_id: 'EXAMPLE-SUPPLIER', amount: '750', category: 'Services' } },
+  purchase: { label: 'Standard purchase', description: 'Routine supply order approved by a manager.', fields: () => ({
+    vendor_name: 'Example office supplier', vendor_id: 'EXAMPLE-OFFICE-01', invoice_number: exampleInvoice(), category: 'Office Supplies',
+    amount: '250', currency: 'SAR', created_by: 'clerk.ahmed', approved_by: 'manager.sara', approver_role: 'Finance Manager', approval_limit: '5000', timestamp: localDateTimeInput() }) },
+  approval: { label: 'Approval-control example', description: 'Amount entered above the stated approval limit.', fields: () => ({
+    vendor_name: 'Example equipment supplier', vendor_id: 'EXAMPLE-EQUIP-02', invoice_number: exampleInvoice(), category: 'Equipment',
+    amount: '1500', currency: 'SAR', created_by: 'buyer.lina', approved_by: 'supervisor.khalid', approver_role: 'Department Supervisor', approval_limit: '1000', timestamp: localDateTimeInput() }) },
+  vendor: { label: 'Vendor-review example', description: 'Supplier ID that may not be in the approved registry.', fields: () => ({
+    vendor_name: 'Example new supplier', vendor_id: 'EXAMPLE-NEW-SUPPLIER', invoice_number: exampleInvoice(), category: 'Services',
+    amount: '750', currency: 'SAR', created_by: 'clerk.noura', approved_by: 'manager.faisal', approver_role: 'Finance Manager', approval_limit: '5000', timestamp: localDateTimeInput() }) },
 });
+// Mirrors backend app/services/rule_eligibility.py. Reports whether required
+// inputs are present only; history and registry context are checked server-side.
+const LIVE_RULE_INPUTS = Object.freeze({
+  segregation_of_duties: { all: ['created_by', 'approved_by'], any: [] },
+  approval_limits: { all: ['amount', 'approval_limit'], any: [] },
+  duplicate_payment: { all: ['invoice_number', 'amount'], any: [['vendor_id', 'vendor_name']] },
+  invoice_splitting: { all: ['timestamp', 'amount', 'approval_limit'], any: [['vendor_id', 'vendor_name']] },
+  ghost_vendors: { all: [], any: [['vendor_id', 'vendor_name']] },
+});
+export function liveInputReadiness(form) {
+  const present = (key) => typeof form?.[key] === 'string' ? form[key].trim() !== '' : form?.[key] != null;
+  return Object.entries(LIVE_RULE_INPUTS).map(([key, rule]) => {
+    const missing = [...rule.all.filter((field) => !present(field)), ...rule.any.filter((group) => !group.some(present)).map((group) => group.join(' or '))];
+    return { key, name: LIVE_RULES[key], ready: missing.length === 0, missing };
+  });
+}
 export function liveTransactionPayload(form) {
   if (!form.id.trim() || form.id.trim().length > 50) throw new Error('Enter a transaction ID of up to 50 characters.');
   const payload = { id: form.id.trim(), currency: form.currency.trim().toUpperCase() };

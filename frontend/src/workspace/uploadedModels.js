@@ -1,0 +1,68 @@
+// Pure presentation models for the uploaded-data workspace. Every number comes
+// from an authoritative Feed endpoint; nothing is estimated or back-filled.
+export const UPLOADED_RULES = Object.freeze({
+  segregation_of_duties: 'Segregation of Duties', approval_limits: 'Approval Limits', duplicate_payment: 'Duplicate Payments',
+  invoice_splitting: 'Invoice Splitting', ghost_vendors: 'Ghost Vendors',
+});
+
+const count = (value) => (Number.isFinite(value) && value >= 0 ? value : null);
+export const share = (part, total) => (Number.isFinite(part) && Number.isFinite(total) && total > 0 ? Math.round((part / total) * 1000) / 10 : null);
+
+function parts(total, entries) {
+  return entries.filter(([, , value]) => value !== null).map(([key, label, value, description]) => ({ key, label, value, description, percent: share(value, total) ?? 0 }));
+}
+
+export function uploadedSummaryModel(report) {
+  const c = report?.counts ?? {};
+  const total = count(c.transactions);
+  if (total === null) return null;
+  const completed = count(c.completed);
+  const failed = count(c.failed_transactions);
+  const scored = count(c.combined_risk_scored);
+  const unscored = count(c.combined_risk_unscored);
+  const notProcessed = completed === null ? null : Math.max(0, total - completed);
+  const open = count(c.open_exceptions); const inReview = count(c.in_review); const closed = count(c.closed_exceptions);
+  const departments = new Map();
+  for (const item of Array.isArray(report.departments) ? report.departments : []) {
+    const key = item?.category || 'Uncategorized';
+    const current = departments.get(key) ?? { name: key, transactions: 0, flagged: 0 };
+    current.transactions += count(item.transactions) ?? 0;
+    current.flagged += count(item.failed_transactions) ?? 0;
+    departments.set(key, current);
+  }
+  const departmentItems = [...departments.values()].sort((a, b) => b.transactions - a.transactions || a.name.localeCompare(b.name));
+  return {
+    total, completed, failed, scored, unscored, notProcessed,
+    processedPercent: share(completed, total), scoredPercent: share(scored, total), flaggedPercent: share(failed, completed),
+    attention: open === null || inReview === null ? null : open + inReview,
+    processing: parts(total, [
+      ['done', 'Processed', completed, 'Rules evaluated'],
+      ['pending', 'Pending', count(c.pending), 'Queued or auditing'],
+      ['blocked', 'Blocked', count(c.blocked), 'Could not be processed'],
+      ['other', 'Other unprocessed', count(c.other_unprocessed), 'Not yet queued'],
+    ]),
+    evaluation: parts(total, [
+      ['scored', 'Combined risk scored', scored, 'All five controls evaluated and AI scored'],
+      ['unscored', 'Processed without combined risk', unscored, 'Some controls could not be evaluated'],
+      ['other', 'Not processed yet', notProcessed, 'No saved result'],
+    ]),
+    review: parts(failed ?? 0, [
+      ['open', 'Open', open, 'Needs review'],
+      ['review', 'In review', inReview, 'Reviewer assigned'],
+      ['closed', 'Closed', closed, 'Decision recorded'],
+    ]),
+    rules: (Array.isArray(report.rules) ? report.rules : []).map((rule) => {
+      const passed = count(rule.passed) ?? 0; const failedRule = count(rule.failed) ?? 0;
+      const skipped = (count(rule.not_evaluated) ?? 0) + (count(rule.missing_or_unknown) ?? 0);
+      const evaluated = passed + failedRule + skipped;
+      return { key: rule.rule_key, name: UPLOADED_RULES[rule.rule_key] ?? String(rule.rule_key).replaceAll('_', ' '), passed, failed: failedRule, skipped, evaluated,
+        segments: parts(evaluated, [['done', 'Passed', passed], ['failed', 'Failed', failedRule], ['unscored', 'Not evaluated', skipped]]) };
+    }),
+    departments: departmentItems.slice(0, 8),
+    departmentsMore: Math.max(0, departmentItems.length - 8),
+    departmentsTruncated: report.departments_truncated === true,
+    currencies: (Array.isArray(report.currencies) ? report.currencies : []).map((item) => ({
+      currency: item.currency || 'Unspecified', transactions: count(item.transactions), recorded: item.recorded_amount ?? null, flagged: item.failed_recorded_amount ?? null,
+    })),
+  };
+}
