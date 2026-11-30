@@ -22,6 +22,7 @@ import { ArrowRightIcon } from '../components/icons.jsx';
 
 export default function Dashboard() {
   const { effectiveRole } = useAuthorization();
+  const assigned = effectiveRole === 'AUDITOR';
   const [authoritative, setAuthoritative] = useState(null);
   const [summaryError, setSummaryError] = useState(null);
   const [category, setCategory] = useState('');
@@ -35,7 +36,7 @@ export default function Dashboard() {
   const { dataRevision = 0, refreshApplicationData } = useApp();
   useEffect(() => {
     let active = true;
-    setSummaryError(null);
+    setSummaryError(null); setAuthoritative(null);
     dashboardService.getSummary().then((value) => { if (active) setAuthoritative(value); }).catch((reason) => {
       if (active) setSummaryError(reason instanceof Error ? reason.message : 'Dashboard summary is unavailable.');
     });
@@ -81,14 +82,15 @@ export default function Dashboard() {
 
   return (
     <div className="page dashboard-page">
-      <PageHeader title="Dashboard" description="Where risk sits today and what needs attention next." />
+      <PageHeader title="Dashboard" description={assigned ? "Risk across your assigned work." : "Where risk sits today and what needs attention next."} actions={<button className="btn btn-secondary" type="button" onClick={() => refreshApplicationData?.()}>Refresh dashboard</button>} />
+      {assigned && currentSummary?.totalTransactions === 0 && <p role="status">No transactions currently assigned to you. Review your <Link to="/alerts">Alerts</Link> or <Link to="/cases">Cases</Link>.</p>}
 
       {summaryError
         ? <div className="panel"><ErrorState compact title="Overview unavailable" message={summaryError} onRetry={() => setSummaryRequest((value) => value + 1)} /></div>
-        : <SummaryCards summary={currentSummary} highRiskPercentage={currentOverview?.high} loading={!currentSummary} />}
+        : <SummaryCards assigned={assigned} summary={currentSummary} highRiskPercentage={currentOverview?.high} loading={!currentSummary} />}
 
       <div className="dashboard-grid">
-        <Panel id="risk-overview-heading" className="dashboard-risk" title="Risk distribution" description="Latest evaluation of every transaction.">
+        <Panel id="risk-overview-heading" className="dashboard-risk" title={assigned ? "Assigned work risk" : "Risk distribution"} description={assigned ? "Latest results for your assigned transactions." : "Latest evaluation of every transaction."}>
           {currentCounts
             ? <DonutChart counts={currentCounts} percentages={currentOverview} total={currentCounts.low + currentCounts.medium + currentCounts.high} />
             : summaryError ? <EmptyState compact title="Risk distribution unavailable" /> : <LoadingState compact message="Loading risk distribution…" />}
@@ -105,7 +107,7 @@ export default function Dashboard() {
       <div className="dashboard-recent-section">
         {canRunLiveTransaction(effectiveRole) && <button type="button" className="btn btn-primary" onClick={() => setLiveOpen(true)}>Run live transaction</button>}
         {canRunLiveTransaction(effectiveRole) && liveOpen && <LiveTransactionDialog onClose={() => setLiveOpen(false)} onCreated={refreshApplicationData} alerts={alerts} />}
-        <Panel id="recent-transactions-heading" title="Recent transactions" description="Latest evaluated payments." flush
+        <Panel id="recent-transactions-heading" title={assigned ? "Recent assigned transactions" : "Recent transactions"} description={assigned ? "Latest payments linked to your assigned work." : "Latest evaluated payments."} flush
         actions={<Link className="text-link" to="/transactions">View transactions<ArrowRightIcon aria-hidden="true" /></Link>}>
         <div className="dashboard-recent-toolbar">
           <SelectField label="Transaction category" value={category} onChange={setCategory}
@@ -113,14 +115,14 @@ export default function Dashboard() {
           <p>Up to six recent transactions in the selected category.</p>
         </div>
         <RecentCollectionState loading={recentLoading} error={recentError}
-          empty={recentTransactions.length === 0} label="recent transactions" onRetry={() => setSummaryRequest((value) => value + 1)}>
+          empty={recentTransactions.length === 0} label={assigned ? "recent assigned transactions" : "recent transactions"} onRetry={() => setSummaryRequest((value) => value + 1)}>
           <RecentTransactionsTable transactions={recentTransactions} />
         </RecentCollectionState>
         </Panel>
       </div>
 
       <Panel id="category-heading" className="dashboard-category-card" title="Transactions by business category"
-        description={categoryTotals ? `${categoryTotals.totalTransactions.toLocaleString('en-US')} transactions in your authorized view, grouped by recorded business activity.` : undefined}>
+        description={categoryTotals ? `${categoryTotals.totalTransactions.toLocaleString('en-US')} transactions in ${assigned ? 'your assigned work' : 'your authorized view'}, grouped by recorded business activity.` : undefined}>
         {!categoryTotals && !categoryError && <LoadingState compact message="Loading category totals…" />}
         {categoryError && <ErrorState compact title="Category totals are unavailable." message={categoryError} />}
         <div className="dashboard-category-grid">
@@ -140,7 +142,7 @@ export default function Dashboard() {
         {categoryTotals && !categories.length && <EmptyState compact title="No transactions to classify." />}
       </Panel>
 
-      {PRESENTATION_FEATURES.assuranceAnalytics && <AuditAnalytics />}
+      {PRESENTATION_FEATURES.assuranceAnalytics && !assigned && <AuditAnalytics />}
 
       {PRESENTATION_FEATURES.roleWorkspace && (
         <RoleWorkspace role={effectiveRole} transactions={transactions} />

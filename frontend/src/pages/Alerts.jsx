@@ -57,7 +57,7 @@ export function AlertFilters({ summary, activeCount, onClear, advanced, ruleFilt
 export default function Alerts() {
   const navigate = useNavigate();
   const { effectiveRole, user } = useAuthorization();
-  const { transactions, showNotification, setAlertAssignment, refreshNotifications } = useApp();
+  const { transactions, showNotification, setAlertAssignment, refreshNotifications, refreshApplicationData } = useApp();
   const collection = usePagedResource(alertsService.list);
   const { resource } = collection;
   const [reviewing, setReviewing] = useState(false);
@@ -93,6 +93,7 @@ export default function Alerts() {
     try {
       const created = await casesService.createCase({ source_type: 'ALERT', source_id: caseAlert.id, ...input });
       showNotification(`Case ${created.reference ?? created.id} created.`, 'success');
+      refreshApplicationData?.();
       setCaseAlert(null);
       navigate(`/cases/${encodeURIComponent(created.id)}`);
     } catch (error) {

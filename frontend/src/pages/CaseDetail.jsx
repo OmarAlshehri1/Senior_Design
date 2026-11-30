@@ -1,5 +1,5 @@
 import DateTime from '../components/DateTime.jsx';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CASE_STATUS_META } from '../cases/caseModel.js';
 import { getSlaPresentation } from '../cases/caseWorkflow.js';
@@ -7,6 +7,7 @@ import CaseEvidencePanel from '../components/CaseEvidencePanel.jsx';
 import CaseDiscussion from '../components/CaseDiscussion.jsx';
 import CaseActivityTimeline from '../components/CaseActivityTimeline.jsx';
 import { ArrowLeftIcon } from '../components/icons.jsx';
+import useApp from '../context/useApp.js';
 import useAuthorization from '../auth/useAuthorization.js';
 import { PERMISSIONS } from '../auth/roles.js';
 import CaseClosureDialog from '../components/CaseClosureDialog.jsx';
@@ -18,6 +19,8 @@ import { caseReference, shortReference } from '../utils/presentation.js';
 
 export default function CaseDetail() {
   const { caseId } = useParams();
+  const { dataRevision = 0, refreshApplicationData } = useApp();
+  const request = useRef({ sequence: 0, controller: null });
   const { can, effectiveRole } = useAuthorization();
   const [bundle, setBundle] = useState(null);
   const [closureMode, setClosureMode] = useState(null);
@@ -27,15 +30,18 @@ export default function CaseDetail() {
   const [statusNote, setStatusNote] = useState('');
 
   const reload = useCallback(async () => {
-    setError(null);
-    try { setBundle(await casesService.getCase(caseId)); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Case could not be loaded.'); }
+    const sequence = ++request.current.sequence;
+    request.current.controller?.abort();
+    const controller = new AbortController(); request.current.controller = controller;
+    setError(null); setBundle(null);
+    try { const value = await casesService.getCase(caseId, { signal: controller.signal }); if (sequence === request.current.sequence) setBundle(value); }
+    catch (reason) { if (sequence === request.current.sequence) setError(reason instanceof Error ? reason.message : 'Case could not be loaded.'); }
   }, [caseId]);
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => { reload(); return () => { request.current.sequence += 1; request.current.controller?.abort(); }; }, [reload, dataRevision]);
 
   const perform = async (operation) => {
     setBusy(true); setError(null);
-    try { await operation(); await reload(); return true; }
+    try { await operation(); refreshApplicationData?.(); await reload(); return true; }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'The case update failed.'); return false; }
     finally { setBusy(false); }
   };

@@ -1,6 +1,8 @@
 import { formatDateOnly } from '../utils/dateTime.js';
 import { useEffect, useState } from 'react';
 import { ANALYTICS_PERIODS, createAuditCoverage, createTrendModel } from '../analytics/analyticsModels.js';
+import Forbidden from '../pages/Forbidden.jsx';
+import useAuthorization from '../auth/useAuthorization.js';
 import { analyticsService } from '../services/analyticsService.js';
 
 function PeriodSelect({ id, value, onChange }) {
@@ -12,18 +14,25 @@ function Empty({ children }) {
 }
 
 export default function AuditAnalytics() {
+  const { effectiveRole } = useAuthorization();
+  return effectiveRole === 'AUDITOR' ? <Forbidden /> : <AnalyticsContent />;
+}
+
+function AnalyticsContent() {
   const [period, setPeriod] = useState('30_DAYS');
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [denied, setDenied] = useState(false);
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(null);
+    setLoading(true); setError(null); setOverview(null); setDenied(false);
     analyticsService.getOverview(period).then((value) => { if (active) setOverview(value); })
-      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : 'Audit analytics are unavailable.'); })
+      .catch((reason) => { if (active) { setDenied(reason?.status === 403); setError(reason instanceof Error ? reason.message : 'Audit analytics are unavailable.'); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [period]);
+  if (denied) return <Forbidden />;
   const coverage = overview?.coverage ?? createAuditCoverage();
   const risk = overview?.riskTrends ?? createTrendModel({ period });
   const rules = overview?.ruleViolationTrends ?? createTrendModel({ period });

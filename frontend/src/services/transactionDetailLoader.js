@@ -11,8 +11,9 @@ export async function loadTransactionDetail({
   currentTransaction = null,
   service = transactionsService,
   signal,
+  authoritative = false,
 }) {
-  if (currentTransaction?.id === id) {
+  if (!authoritative && currentTransaction?.id === id) {
     return {
       status: TRANSACTION_DETAIL_STATES.SUCCESS,
       transaction: currentTransaction,

@@ -45,23 +45,25 @@ test('one-page authoritative results keep context/page-size but hide page naviga
 
 test('unsupported risk deep links cannot present page-local matches as globally paginated results', async () => {
   const { default: Transactions } = await vite.ssrLoadModule('/src/pages/Transactions.jsx');
+  const { default: Authorization } = await vite.ssrLoadModule('/src/auth/authorizationStore.js');
   const { default: Context } = await vite.ssrLoadModule('/src/context/contextStore.js');
   const state = { transactions: [{ id: 'one' }], transactionsLoading: false, transactionsTotal: 9853,
     transactionsPage: 1, transactionsPageSize: 10, transactionsSortBy: 'newest', setTransactionsPage() {}, setTransactionsSearch() {} };
   const html = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/transactions?risk=high'] },
-    createElement(Context.Provider, { value: state }, createElement(Transactions))));
+    createElement(Context.Provider, { value: state }, createElement(Authorization.Provider, { value: { effectiveRole: 'ADMIN' } }, createElement(Transactions)))));
   assert.match(strip(html), /This risk view is unavailable/);
   assert.doesNotMatch(html, /Showing 1–10|9853|9,853|pagination-pages|Rule Status|filter-chip/);
 });
 
 test('transaction result context represents all rows returned in an authoritative three-result page', async () => {
   const { default: Transactions } = await vite.ssrLoadModule('/src/pages/Transactions.jsx');
+  const { default: Authorization } = await vite.ssrLoadModule('/src/auth/authorizationStore.js');
   const { default: Context } = await vite.ssrLoadModule('/src/context/contextStore.js');
   const state = { transactions: [{ id: 'evaluated' }, { id: 'pending', processing: true }, { id: 'not-evaluated' }],
     transactionsLoading: false, transactionsTotal: 3, transactionsPage: 1, transactionsPageSize: 10,
     transactionsSortBy: 'newest', setTransactionsPage() {}, setTransactionsSearch() {} };
   const html = renderToStaticMarkup(createElement(MemoryRouter, null,
-    createElement(Context.Provider, { value: state }, createElement(Transactions))));
+    createElement(Context.Provider, { value: state }, createElement(Authorization.Provider, { value: { effectiveRole: 'ADMIN' } }, createElement(Transactions)))));
   assert.match(strip(html), /Showing 1–3 of 3 transactions/);
   assert.equal((html.match(/role="link"/g) ?? []).length, 3);
   assert.doesNotMatch(html, /pagination-pages|on Page 1/);

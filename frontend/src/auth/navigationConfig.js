@@ -17,6 +17,7 @@ export const NAVIGATION_GROUPS = Object.freeze([
     label: 'Auditing',
     links: Object.freeze([
       Object.freeze({ to: APPLICATION_ROUTES.AUDIT_RULES, label: 'Audit Rules', icon: 'audit-rules', permission: getRoutePermission(APPLICATION_ROUTES.AUDIT_RULES) }),
+      Object.freeze({ to: APPLICATION_ROUTES.ANALYTICS, label: 'Analytics', icon: 'analytics', permission: getRoutePermission(APPLICATION_ROUTES.ANALYTICS) }),
       Object.freeze({ to: APPLICATION_ROUTES.REPORTS, label: 'Reports', icon: 'reports', permission: getRoutePermission(APPLICATION_ROUTES.REPORTS) }),
     ]),
   }),
@@ -40,7 +41,7 @@ export const NAVIGATION_GROUPS = Object.freeze([
 export function getNavigationState(role) {
   return NAVIGATION_GROUPS.map((group) => ({
     ...group,
-    links: group.links.map((link) => ({
+    links: group.links.filter((link) => link.to !== APPLICATION_ROUTES.ANALYTICS || hasPermission(role, link.permission)).map((link) => ({
       ...link,
       restricted: role ? !hasPermission(role, link.permission) : false,
     })),

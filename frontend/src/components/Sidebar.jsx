@@ -24,6 +24,7 @@ import useAuthorization from '../auth/useAuthorization.js';
 
 const NAVIGATION_ICONS = Object.freeze({
   dashboard: GridIcon,
+  analytics: ActivityIcon,
   transactions: ListIcon,
   alerts: AlertIcon,
   'audit-rules': CheckShieldIcon,
@@ -72,6 +73,7 @@ export default function Sidebar({ containerRef, closeButtonRef, isOpen, onClose 
           <div className="sidebar-nav-group" key={group.label}>
             <span className="sidebar-nav-label">{group.label}</span>
             {group.links.map(({ to, label, icon, end, restricted = false }) => {
+              if (to === APPLICATION_ROUTES.ANALYTICS && !['ADMIN', 'SUPERVISOR'].includes(effectiveRole)) return null;
               if (to === APPLICATION_ROUTES.FEED_REVIEW && !feedAvailable) return null;
               if (to === APPLICATION_ROUTES.COMPANY_IMPORTS && !importsAvailable) return null;
               const Icon = NAVIGATION_ICONS[icon];

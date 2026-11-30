@@ -79,7 +79,7 @@ test('local browser: live creation, roles, pending response, errors, refresh, no
     const posts = () => evaluate("window.fixture.calls.filter(c => c.method === 'POST').length");
     const getCounts = () => evaluate("Object.fromEntries(['/transactions', '/transactions/filter-options', '/dashboard/summary', '/dashboard/categories', '/alerts', '/notifications'].map(path => [path, window.fixture.calls.filter(c => c.path === path && c.method === 'GET').length]))");
     await cdp('Page.navigate', { url: `${origin}/__phase2?role=AUDITOR` });
-    await waitFor("window.fixture && document.body.innerText.includes('Recent transactions')");
+    await waitFor("window.fixture && document.body.innerText.includes('Recent assigned transactions')");
     assert.equal(await evaluate("document.body.innerText.includes('Run live transaction')"), false);
     assert.equal(await posts(), 0);
     for (const role of ['SUPERVISOR', 'ADMIN']) {

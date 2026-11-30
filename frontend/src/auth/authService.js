@@ -22,11 +22,18 @@ export function createAuthService({ client = apiClient, storage = browserStorage
   const remember = (session) => saveAuthSession(session, storage);
   const clear = () => clearAuthSession(storage);
 
+  const ownsSession = (session) => {
+    const current = getStoredSession();
+    return current?.access_token === session?.access_token && current?.refresh_token === session?.refresh_token;
+  };
+
   async function refresh(session) {
+    if (!ownsSession(session)) return null;
     const result = await client.post('/auth/refresh', {
       access_token: session.access_token,
       refresh_token: session.refresh_token,
     });
+    if (!ownsSession(session)) return null;
     remember(result);
     return result;
   }
@@ -37,6 +44,7 @@ export function createAuthService({ client = apiClient, storage = browserStorage
 
   async function restoreSession() {
     const session = getStoredSession();
+    let expected = session;
     if (!session) return null;
     try {
       let user;
@@ -44,13 +52,16 @@ export function createAuthService({ client = apiClient, storage = browserStorage
         user = await getCurrentUser();
       } catch (error) {
         if (error?.status !== 401 || !session.refresh_token) throw error;
-        await refresh(session);
+        expected = await refresh(session);
+        if (!expected) return null;
         user = await getCurrentUser();
       }
-      remember({ ...getStoredSession(), user });
+      const current = getStoredSession();
+      if (!ownsSession(expected) && !(current?.user?.id === user?.id && current?.user?.role === user?.role)) return null;
+      remember({ ...current, user });
       return user;
     } catch (error) {
-      if ([401, 403].includes(error?.status)) clear();
+      if ([401, 403].includes(error?.status) && ownsSession(expected)) clear();
       throw authError(error, error?.status === 401
         ? AUTH_ERROR_CODES.SESSION_EXPIRED : AUTH_ERROR_CODES.AUTH_UNAVAILABLE);
     }
@@ -67,15 +78,16 @@ export function createAuthService({ client = apiClient, storage = browserStorage
       }
     },
     async signOut() {
+      const session = getStoredSession();
       try {
         await client.post('/auth/logout', {});
       } catch (error) {
         // A server-side revocation may already have occurred; local credentials
         // must still be removed even when the provider cannot be reached.
-        clear();
+        if (ownsSession(session)) clear();
         throw authError(error);
       }
-      clear();
+      if (ownsSession(session)) clear();
     },
     async exchange(accessToken, refreshToken) {
       try {
@@ -103,13 +115,17 @@ export function createAuthService({ client = apiClient, storage = browserStorage
     async refreshCurrentUser() {
       const session = getStoredSession();
       if (!session) throw new AuthError(AUTH_ERROR_CODES.SESSION_EXPIRED);
+      let expected = session;
       try {
-        await refresh(session);
+        const renewed = await refresh(session);
+        if (!renewed) return getStoredSession()?.user ?? null;
+        expected = renewed;
         const user = await getCurrentUser();
+        if (!ownsSession(renewed)) return getStoredSession()?.user ?? null;
         remember({ ...getStoredSession(), user });
         return user;
       } catch (error) {
-        clear();
+        if (ownsSession(expected)) clear();
         throw authError(error, AUTH_ERROR_CODES.SESSION_EXPIRED);
       }
     },

@@ -54,20 +54,24 @@ export function createApiClient({ baseUrl, fetchImpl = globalThis.fetch, getToke
   getSession = readAuthSession, saveSession = saveAuthSession, clearSession = clearAuthSession } = {}) {
   const normalizedBaseUrl = typeof baseUrl === 'string' ? baseUrl.replace(/\/+$/, '') : null;
   let refreshPromise = null;
+  let refreshOwner = null;
 
   async function refreshSession() {
     const session = getSession?.();
     if (!session?.access_token || !session?.refresh_token) return null;
-    if (!refreshPromise) {
+    if (!refreshPromise || refreshOwner !== session.refresh_token) {
+      const owner = session.refresh_token;
+      refreshOwner = owner;
       refreshPromise = (async () => {
         const response = await fetchImpl(buildRequestUrl(normalizedBaseUrl, '/auth/refresh'), {
           method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
           body: JSON.stringify({ access_token: session.access_token, refresh_token: session.refresh_token }),
         });
         const renewed = await parseResponse(response);
+        if (getSession?.()?.access_token !== session.access_token || getSession?.()?.refresh_token !== session.refresh_token) return null;
         saveSession?.(renewed);
         return renewed;
-      })().finally(() => { refreshPromise = null; });
+      })().finally(() => { if (refreshOwner === owner) { refreshPromise = null; refreshOwner = null; } });
     }
     return refreshPromise;
   }
@@ -86,20 +90,23 @@ export function createApiClient({ baseUrl, fetchImpl = globalThis.fetch, getToke
       }
     }
     const url = buildRequestUrl(normalizedBaseUrl, path, options.query);
+    let requestAccessToken = accessToken;
     let response = await fetchImpl(url, requestOptions);
     const authRoute = /\/auth\/(login|refresh|exchange|password-reset|unlock-request)$/.test(path);
+    if (response.status === 401 && !authRoute && getToken?.() !== accessToken) return { response, file };
     if (response.status === 401 && !authRoute && getSession?.()?.refresh_token) {
       try {
         const renewed = await refreshSession();
         if (renewed?.access_token) {
+          requestAccessToken = renewed.access_token;
           const retryHeaders = { ...headers, Authorization: `Bearer ${renewed.access_token}` };
           response = await fetchImpl(url, { ...requestOptions, headers: retryHeaders });
         }
       } catch {
-        clearSession?.();
+        if (getToken?.() === requestAccessToken) clearSession?.();
       }
     }
-    if (response.status === 401 && !authRoute) clearSession?.();
+    if (response.status === 401 && !authRoute && getToken?.() === requestAccessToken) clearSession?.();
     return { response, file };
   }
 

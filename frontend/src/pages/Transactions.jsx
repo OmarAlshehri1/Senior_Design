@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import useAuthorization from '../auth/useAuthorization.js';
+import { Link, useSearchParams } from 'react-router-dom';
 import useApp from '../context/useApp';
 import TransactionsTable from '../components/TransactionsTable';
 import Pagination from '../components/Pagination.jsx';
@@ -22,6 +23,8 @@ const RISK_OPTIONS = [{ value: '', label: 'All' }, { value: 'low', label: 'Low',
 const RULE_STATUS_OPTIONS = [{ value: '', label: 'All' }, { value: 'passed', label: 'Passed' }, { value: 'review', label: 'Needs review' }];
 
 export default function Transactions() {
+  const assigned = useAuthorization().effectiveRole === 'AUDITOR';
+  const description = assigned ? 'Transactions linked to your assigned audit work.' : 'Find a payment and review its audit result.';
   const {
     transactions,
     transactionsLoading,
@@ -37,6 +40,7 @@ export default function Transactions() {
     transactionsFilters = EMPTY_TRANSACTION_FILTERS,
     setTransactionsFilters,
     transactionFilterOptions,
+    refreshApplicationData,
   } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get('vendor') || '');
@@ -115,7 +119,7 @@ export default function Transactions() {
   if (unavailableRiskView || deepLinkPending) {
     return (
       <div className="page transactions-page">
-        <PageHeader title="Transactions" description="Find a payment and review its audit result." />
+        <PageHeader title="Transactions" description={description} actions={<button type="button" className="btn btn-secondary" onClick={() => refreshApplicationData?.()}>Refresh transactions</button>} />
         <section className="panel">
           {deepLinkPending ? <LoadingState message="Loading risk view…" />
             : <EmptyState title="This risk view is unavailable." message="You can browse all transactions or search by transaction or vendor."
@@ -127,7 +131,7 @@ export default function Transactions() {
 
   return (
     <div className="page transactions-page">
-      <PageHeader title="Transactions" description="Find a payment and review its audit result." />
+      <PageHeader title="Transactions" description={description} actions={<button type="button" className="btn btn-secondary" onClick={() => refreshApplicationData?.()}>Refresh transactions</button>} />
 
       <FilterBar label="Transaction search and filters" summary={summary} activeCount={activeFilters} onClear={clearFilters}>
         <SearchField label="Search transactions" value={search} placeholder="Search by transaction ID or vendor"
@@ -159,7 +163,7 @@ export default function Transactions() {
             : transactions.length > 0 ? <TransactionsTable transactions={transactions} />
               : activeFilters ? <EmptyState filtered title="No transactions match these filters." message="Try a different search, or clear the filters."
                 action={<button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>Clear filters</button>} />
-                : <EmptyState title="No transactions yet." message="Evaluated payments will appear here." />}
+                : <EmptyState title={assigned ? "No assigned transactions" : "No transactions yet."} message={assigned ? "Transactions will appear here when related audit work is assigned to you." : "Evaluated payments will appear here."} action={assigned ? <Link className="btn btn-secondary" to="/alerts">Review alerts</Link> : undefined} />}
         {!transactionsLoading && !transactionsError && (
           <Pagination
             currentPage={transactionsPage}

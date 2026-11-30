@@ -2,6 +2,7 @@ import { Routes, Route } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
+import AuditAnalytics from './components/AuditAnalytics.jsx';
 import Transactions from './pages/Transactions';
 import FeedReview from './pages/FeedReview';
 import CompanyImports from './pages/CompanyImports';
@@ -51,6 +52,7 @@ function ApplicationRoutes() {
       <Route path={APPLICATION_ROUTES.COMPANY_IMPORTS} element={protectedPage(APPLICATION_ROUTES.COMPANY_IMPORTS, <CompanyImports />)} />
       <Route path={APPLICATION_ROUTES.TRANSACTION_DETAIL} element={protectedPage(APPLICATION_ROUTES.TRANSACTION_DETAIL, <TransactionDetail />)} />
       <Route path={APPLICATION_ROUTES.ALERTS} element={protectedPage(APPLICATION_ROUTES.ALERTS, <Alerts />)} />
+      <Route path={APPLICATION_ROUTES.ANALYTICS} element={protectedPage(APPLICATION_ROUTES.ANALYTICS, <div className="page"><AuditAnalytics /></div>)} />
       <Route path={APPLICATION_ROUTES.AUDIT_RULES} element={protectedPage(APPLICATION_ROUTES.AUDIT_RULES, <AuditRules />)} />
       <Route path={APPLICATION_ROUTES.REPORTS} element={protectedPage(APPLICATION_ROUTES.REPORTS, <Reports />)} />
       <Route path={APPLICATION_ROUTES.SETTINGS} element={protectedPage(APPLICATION_ROUTES.SETTINGS, <Settings />)} />

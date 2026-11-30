@@ -56,13 +56,13 @@ function ScoreBar({ label, score, tone }) {
   </div>;
 }
 
-function DetailNotFound({ id }) {
+function DetailNotFound() {
   return (
     <div className="page detail-state-page">
       <section className="panel">
         <div className="state">
           <p className="state-title">Transaction not found.</p>
-          <p className="state-message">No evaluated transaction exists with the ID “{displayValue(id)}”.</p>
+          <p className="state-message">This transaction is unavailable. Return to Transactions to review your current work.</p>
           <Link className="btn btn-secondary btn-sm" to="/transactions"><ArrowLeftIcon width={15} height={15} />Back to Transactions</Link>
         </div>
       </section>
@@ -87,11 +87,12 @@ function DetailError() {
 
 export default function TransactionDetail() {
   const { id } = useParams();
-  const { getTransaction, getAlertForTransaction, markAlertReviewed, showNotification } = useApp();
+  const { getTransaction, getAlertForTransaction, markAlertReviewed, showNotification, dataRevision = 0, refreshApplicationData } = useApp();
   const { effectiveRole, user } = useAuthorization();
-  const currentTransaction = getTransaction(id);
+  const authoritative = effectiveRole === 'AUDITOR';
+  const currentTransaction = authoritative ? null : getTransaction(id);
   const [detailState, setDetailState] = useState(() => ({
-    id,
+    id, revision: dataRevision,
     status: currentTransaction ? TRANSACTION_DETAIL_STATES.SUCCESS : 'loading',
     transaction: currentTransaction,
     error: null,
@@ -108,13 +109,15 @@ export default function TransactionDetail() {
 
   useEffect(() => {
     let active = true;
+    setReviewHistory([]); setReviewError('');
+    if (authoritative && (detailState.id !== id || detailState.status !== TRANSACTION_DETAIL_STATES.SUCCESS || detailState.revision !== dataRevision)) return undefined;
     auditService.getReviewHistory('TRANSACTION', id).then((result) => {
       if (active) setReviewHistory(result.items ?? []);
     }).catch((error) => {
       if (active) setReviewError(error?.message || 'Review history is unavailable.');
     });
     return () => { active = false; };
-  }, [id]);
+  }, [id, authoritative, detailState.status, detailState.revision, dataRevision]);
 
   useEffect(() => {
     let active = true;
@@ -132,7 +135,7 @@ export default function TransactionDetail() {
     let active = true;
 
     setDetailState({
-      id,
+      id, revision: dataRevision,
       status: currentTransaction ? TRANSACTION_DETAIL_STATES.SUCCESS : 'loading',
       transaction: currentTransaction,
       error: null,
@@ -141,19 +144,20 @@ export default function TransactionDetail() {
     loadTransactionDetail({
       id,
       currentTransaction,
+      authoritative,
       signal: controller.signal,
     }).then((result) => {
       if (!active || controller.signal.aborted) return;
-      setDetailState({ id, ...result });
+      setDetailState({ id, revision: dataRevision, ...result });
     });
 
     return () => {
       active = false;
       controller.abort();
     };
-  }, [currentTransaction, id]);
+  }, [currentTransaction, id, dataRevision, authoritative]);
 
-  if (detailState.id !== id || detailState.status === 'loading') {
+  if (detailState.id !== id || detailState.revision !== dataRevision || detailState.status === 'loading') {
     return <DetailLoading />;
   }
 
@@ -262,7 +266,8 @@ export default function TransactionDetail() {
     <div className="page transaction-detail-page">
       <header className="detail-header">
         <Link className="back-link" to="/transactions"><ArrowLeftIcon width={15} height={15} aria-hidden="true" />Transactions</Link>
-        <div className="detail-header-main">
+        <button type="button" className="btn btn-secondary" onClick={() => refreshApplicationData?.()}>Refresh transaction</button>
+      <div className="detail-header-main">
           <div className="detail-header-copy">
             <p className="page-eyebrow">Transaction</p>
             <h1 className="sr-only">Transaction {transactionReference(transaction.id)}</h1>

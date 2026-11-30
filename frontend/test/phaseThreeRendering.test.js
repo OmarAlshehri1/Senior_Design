@@ -29,7 +29,8 @@ test('application freshness is unavailable before the first successful data resp
   function Freshness() {
     return createElement('output', null, useApp().lastUpdated ?? 'Not yet updated');
   }
-  const html = renderToStaticMarkup(createElement(AppProvider, null, createElement(Freshness)));
+  const { default: Authorization } = await vite.ssrLoadModule('/src/auth/authorizationStore.js');
+  const html = renderToStaticMarkup(createElement(Authorization.Provider, { value: { effectiveRole: 'ADMIN' } }, createElement(AppProvider, null, createElement(Freshness))));
   assert.equal(html, '<output>Not yet updated</output>');
 });
 

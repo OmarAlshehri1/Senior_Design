@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeftIcon } from '../components/icons.jsx';
 import { vendorsService } from '../services/vendorsService.js';
+import useApp from '../context/useApp.js';
 import useAuthorization from '../auth/useAuthorization.js';
 import { PERMISSIONS } from '../auth/roles.js';
 import { MetricStrip, Panel } from '../components/ui/Layout.jsx';
@@ -16,7 +17,8 @@ const riskLabel = (level) => (level ? `${titleCase(level)} Risk` : 'Not availabl
 
 export default function VendorProfile() {
   const { vendorId } = useParams();
-  const { can } = useAuthorization();
+  const { can, effectiveRole } = useAuthorization();
+  const { dataRevision = 0 } = useApp();
   const [bundle, setBundle] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -27,7 +29,7 @@ export default function VendorProfile() {
     const sequence = ++request.current.sequence;
     request.current.controller?.abort();
     request.current.controller = new AbortController();
-    setRefreshing(true);
+    setRefreshing(true); setBundle(null);
     setError(null);
     try {
       const result = await vendorsService.getVendor(vendorId, { signal: request.current.controller.signal });
@@ -42,7 +44,7 @@ export default function VendorProfile() {
   useEffect(() => {
     setBundle(null); setError(null); refresh();
     return () => { request.current.sequence += 1; request.current.controller?.abort(); };
-  }, [vendorId]);
+  }, [vendorId, dataRevision]);
   const act = async (operation) => {
     const sequence = request.current.sequence;
     setBusy(true); setError(null);
@@ -53,10 +55,10 @@ export default function VendorProfile() {
   if (error && loadedId === vendorId && !bundle) return <div className="page detail-state-page"><section className="panel"><ErrorState title="Vendor profile unavailable." message={error} onRetry={refresh} retryLabel="Retry vendor profile" />
     <div className="detail-state-actions"><Link className="btn btn-ghost btn-sm" to="/vendors"><ArrowLeftIcon width={15} height={15} />Back to Vendors</Link></div></section></div>;
   if (!bundle || loadedId !== vendorId) return <div className="page detail-state-page"><section className="panel"><LoadingState message="Loading vendor profile…" /></section></div>;
-  return <VendorProfileContent bundle={bundle} error={error} busy={busy || refreshing} refreshing={refreshing} can={can} act={act} onRefresh={refresh} />;
+  return <VendorProfileContent assigned={effectiveRole === 'AUDITOR'} bundle={bundle} error={error} busy={busy || refreshing} refreshing={refreshing} can={can} act={act} onRefresh={refresh} />;
 }
 
-export function VendorProfileContent({ bundle, error, busy, refreshing, can, act, onRefresh }) {
+export function VendorProfileContent({ bundle, error, busy, refreshing, can, act, onRefresh, assigned = false }) {
   const [actionRequest, setActionRequest] = useState(null);
   const vendor = bundle.vendor;
   const transactions = bundle.transactions ?? [];
@@ -72,10 +74,12 @@ export function VendorProfileContent({ bundle, error, busy, refreshing, can, act
   return <div className="page vendor-profile-page">
     <header className="detail-header">
       <Link className="back-link" to="/vendors"><ArrowLeftIcon width={15} height={15} aria-hidden="true" />Vendors</Link>
+      <button type="button" className="btn btn-secondary" disabled={busy} onClick={onRefresh}>Refresh vendor profile</button>
       <div className="detail-header-main">
         <div className="detail-header-copy">
           <p className="page-eyebrow">Vendor profile</p>
           <div className="detail-title-row"><h1>{vendor.name}</h1><span className={`badge badge-${MONITORING_TONES[vendor.monitoringStatus] ?? 'neutral'}`}>{titleCase(vendor.monitoringStatus)}</span></div>
+          {assigned && <p>Transaction metrics reflect your assigned activity. Registry information remains available.</p>}
           <p className="detail-subtitle">Vendor ID <span className="reference-text">{vendor.vendorId ?? vendor.id}</span></p>
         </div>
         {actions.length > 0 && act && <div className="page-header-actions">{actions.map((key) => <button key={key} type="button" className={`btn ${key === 'REQUEST_BLOCK' ? 'btn-danger' : 'btn-secondary'}`} disabled={busy} onClick={() => setActionRequest({ key, vendor })}>{vendorActionLabel(key)}</button>)}</div>}
@@ -83,8 +87,8 @@ export function VendorProfileContent({ bundle, error, busy, refreshing, can, act
     </header>
     {error && <div className="inline-alert" role="alert">{error} Displayed values are from the last successful load.{onRefresh && <button type="button" className="btn btn-secondary btn-sm" onClick={onRefresh} disabled={busy}>Refresh vendor profile</button>}</div>}
     {refreshing && <p className="inline-status" role="status">Refreshing vendor profile… Previous values are shown until the request completes.</p>}
-    <MetricStrip label="Vendor activity" items={[
-      { label: 'Transactions', value: transactions.length, hint: 'Linked payments', tone: 'primary' },
+    <MetricStrip label={assigned ? "Assigned vendor activity" : "Vendor activity"} items={[
+      { label: assigned ? 'Assigned transactions' : 'Transactions', value: transactions.length, hint: assigned ? 'Assigned activity' : 'Linked payments', tone: 'primary' },
       { label: 'Active alerts', value: alerts.filter((a) => a.status === 'ACTIVE').length, hint: 'Awaiting review', tone: 'medium' },
       { label: 'Open cases', value: cases.filter((c) => !['CLOSED', 'RESOLVED'].includes(c.status)).length, hint: 'Under investigation' },
       { label: 'Pending requests', value: pending, hint: 'Monitoring decisions' },
@@ -100,8 +104,8 @@ export function VendorProfileContent({ bundle, error, busy, refreshing, can, act
       </tr>)}</tbody></table></div>
     </Panel>}
 
-    <Panel id="vendor-records-heading" title="Related audit records" description="Payments to this vendor with their latest risk result." flush>
-      {transactions.length === 0 ? <EmptyState compact title="No transactions for this vendor." /> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Transaction</th><th>Date</th><th>Amount</th><th>Risk</th><th>Alerts</th><th>Cases</th></tr></thead><tbody>{transactions.map((tx) => <tr key={tx.id}>
+    <Panel id="vendor-records-heading" title="Related audit records" description={assigned ? "Assigned transactions with their latest risk result." : "Payments to this vendor with their latest risk result."} flush>
+      {transactions.length === 0 ? <EmptyState compact title={assigned ? "No assigned transactions for this vendor." : "No transactions for this vendor."} /> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Transaction</th><th>Date</th><th>Amount</th><th>Risk</th><th>Alerts</th><th>Cases</th></tr></thead><tbody>{transactions.map((tx) => <tr key={tx.id}>
         <td data-label="Transaction"><Link className="reference-text truncate" title={tx.id} to={`/transactions/${encodeURIComponent(tx.id)}`}>{transactionReference(tx.id)}</Link></td>
         <td data-label="Date"><DateTime value={tx.timestamp} compact showZone={false} /></td>
         <td data-label="Amount" className="numeric">{formatAmount(tx.amount, tx.currency)}</td>

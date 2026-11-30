@@ -26,12 +26,14 @@ export default function AuthorizationProvider({
 
   useEffect(() => {
     let active = true;
+    let sessionChanged = false;
     const unsubscribe = onAuthSessionChange((session) => {
-      if (active) setRestoredUser(session?.user ?? null);
+      sessionChanged = true;
+      if (active) { setRestoredUser(session?.user ?? null); setIsLoading(false); }
     });
     authService.restoreSession()
-      .then((user) => { if (active) setRestoredUser(user); })
-      .catch(() => { if (active) setRestoredUser(null); })
+      .then((user) => { if (active && !sessionChanged) setRestoredUser(user); })
+      .catch(() => { if (active && !sessionChanged) setRestoredUser(null); })
       .finally(() => { if (active) setIsLoading(false); });
     return () => { active = false; unsubscribe(); };
   }, []);

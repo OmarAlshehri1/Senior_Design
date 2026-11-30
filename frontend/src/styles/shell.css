@@ -137,3 +137,7 @@
   .topbar-title { display: none; }
 }
 .updated-time.is-pending::before { background: var(--color-border-strong); box-shadow: 0 0 0 3px var(--color-surface-sunken); }
+/* Keep the authenticated identity and sign-out control inside the narrow shell. */
+@media (max-width: 1279px) {
+  .topbar-organization { display: none; }
+}

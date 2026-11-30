@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppContext from './contextStore';
+import useAuthorization from '../auth/useAuthorization.js';
+import { identityScopeKey } from '../auth/identityScope.js';
 import { deriveDashboardSummary } from '../utils/dashboard';
 import { EMPTY_TRANSACTION_FILTERS, findTransactionById } from '../utils/transactions';
 import { alertsService } from '../services/alertsService';
@@ -11,6 +13,11 @@ import { onAuthSessionChange, readAuthSession } from '../auth/authSession.js';
 const DEFAULT_TRANSACTIONS_PAGE_SIZE = 10;
 
 export function AppProvider({ children }) {
+  const authorization = useAuthorization();
+  return <AppState key={identityScopeKey(authorization)}>{children}</AppState>;
+}
+
+function AppState({ children }) {
   const [transactions, setTransactions] = useState([]);
   const [transactionsLoading, setTransactionsLoading] = useState(true);
   const [transactionsError, setTransactionsError] = useState(null);
@@ -198,8 +205,9 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    setTransactionFilterOptions({ status: 'loading', value: null });
     transactionsService.getFilterOptions({ signal: controller.signal })
-      .then((value) => setTransactionFilterOptions({ status: 'success', value }))
+      .then((value) => { if (!controller.signal.aborted) setTransactionFilterOptions({ status: 'success', value }); })
       .catch(() => { if (!controller.signal.aborted) setTransactionFilterOptions({ status: 'error', value: null }); });
     return () => controller.abort();
   }, [dataRevision]);
@@ -230,6 +238,7 @@ export function AppProvider({ children }) {
           setLastUpdated(new Date().toISOString());
         } catch (error) {
           if (!active || controller.signal.aborted) return;
+          setAlerts([]);
           setAlertsError(error instanceof Error ? error.message : 'Alerts could not be loaded.');
         } finally {
           if (active) setAlertsLoading(false);
@@ -241,8 +250,7 @@ export function AppProvider({ children }) {
     reconcileAlertsRef.current = reconcileAlerts;
     const unsubscribe = realtimeService.onMessage((event) => {
       if (event.type === 'alerts.changed' || event.type === 'alerts.catch_up') {
-        reconcileAlerts();
-        refreshNotifications();
+        refreshApplicationData();
       }
     });
     realtimeService.connect();
@@ -262,6 +270,12 @@ export function AppProvider({ children }) {
       refreshNotifications();
     }
   }, [dataRevision, refreshNotifications]);
+
+  useEffect(() => {
+    const refreshVisible = () => { if (document.visibilityState === 'visible') refreshApplicationData(); };
+    window.addEventListener('focus', refreshVisible);
+    return () => window.removeEventListener('focus', refreshVisible);
+  }, [refreshApplicationData]);
 
   const markAlertReviewed = useCallback(async (transactionId, status = 'REVIEWED', note = null, linkedAlert = null) => {
     const alert = alerts.find(
@@ -291,12 +305,13 @@ export function AppProvider({ children }) {
   }, [alerts]);
 
   const setAlertAssignment = useCallback((alertId, assignment) => {
+    refreshApplicationData();
     setAlerts((previous) => previous.map((alert) => alert.id === alertId ? { ...alert, assignment: assignment ? {
       assigneeId: assignment.assignee_id ?? assignment.assigneeId ?? null,
       assigneeName: assignment.assignee_name ?? assignment.assigneeName ?? null,
       status: assignment.status ?? null,
     } : null } : alert));
-  }, []);
+  }, [refreshApplicationData]);
 
   const getTransaction = useCallback(
     (id) => findTransactionById(transactions, id),
