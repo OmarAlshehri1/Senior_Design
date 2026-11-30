@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { FeedCollectionState, RiskBadge, Score, readable } from '../components/feed/FeedResults.jsx';
 import { apiClient } from '../services/apiClient.js';
 import FeedExceptions from './FeedExceptions.jsx';
 import FeedSummary from './FeedSummary.jsx';
@@ -12,6 +14,12 @@ import './feedReview.css';
 const time = (value) => value ? new Date(value).toLocaleString() : 'Unavailable';
 
 export default function FeedReview() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedSource = searchParams.get('source_id');
+  const [retry, setRetry] = useState(0);
+  const [listRetry, setListRetry] = useState(0);
+  const [detailRetry, setDetailRetry] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const { effectiveRole } = useAuthorization();
   const [sources, setSources] = useState([]);
   const [source, setSource] = useState('');
@@ -48,6 +56,7 @@ export default function FeedReview() {
 
   useEffect(() => {
     let active = true;
+    setLoading(true); setError(''); setSources([]); setSource(''); setResult(null); setSelected(null); setDetail(null); setPage(1);
     apiClient.get('/feed-review/capabilities').then((capability) => {
       if (!active) return { items: [] };
       setFeedEnabled(capability.enabled === true);
@@ -55,11 +64,12 @@ export default function FeedReview() {
     }).then((response) => {
       if (!active) return;
       setSources(response.items);
-      setSource(response.items[0]?.id || '');
+      setSource(requestedSource ? response.items.find((item) => item.id === requestedSource)?.id || '' : response.items[0]?.id || '');
+      if (requestedSource && !response.items.some((item) => item.id === requestedSource)) setError('The requested source is not available in your authorized feed sources. Select an assigned source.');
     }).catch((err) => { if (active) setError(err.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [retry, requestedSource]);
 
   useEffect(() => {
     if (!source) return undefined;
@@ -68,6 +78,7 @@ export default function FeedReview() {
     setResult(null);
     setLoading(true);
     async function refresh() {
+      if (active) setRefreshing(true);
       try {
         const response = await apiClient.get('/feed-review/transactions', {
           query: { source_id: source, page, page_size: 25 },
@@ -75,14 +86,14 @@ export default function FeedReview() {
         if (active) { setResult(response); setError(''); }
       } catch (err) {
         // Clear previously visible rows if permission is revoked or the request fails.
-        if (active) { setResult(null); setDetail(null); setError(err.message); }
+        if (active) { setResult(null); setDetail(null); setSelected(null); setError(err.message); }
       } finally {
-        if (active) { setLoading(false); timer = setTimeout(refresh, 5000); }
+        if (active) { setLoading(false); setRefreshing(false); timer = setTimeout(refresh, 5000); }
       }
     }
     refresh();
     return () => { active = false; clearTimeout(timer); };
-  }, [source, page]);
+  }, [source, page, listRetry]);
 
   useEffect(() => {
     setDetail(null);
@@ -94,7 +105,7 @@ export default function FeedReview() {
     }).then((response) => { if (active) setDetail(response); })
       .catch((err) => { if (active) setDetailError(err.message); });
     return () => { active = false; };
-  }, [source, selected]);
+  }, [source, selected, detailRetry]);
 
   if (!loading && !feedEnabled && !error) return <div className="page feed-review-page">
     <PageHeader title="Feed review" /><p>Feed review is not enabled on this backend.</p>
@@ -102,10 +113,11 @@ export default function FeedReview() {
 
   return <div className="page feed-review-page">
     <PageHeader title="Feed review" />
+    <p>Company feed evidence · separate from the main Transactions and Dashboard. Scores reflect saved server results.</p>
     <section className="filter-bar feed-review-toolbar" aria-label="Feed review controls">
       <SelectField label="Source" value={source} onChange={(value) => {
-        setSource(value); setPage(1); setSelected(null); setDetail(null); setModelReview(false);
-      }} options={sources.map((item) => ({ value: item.id, label: `${item.id}${item.active ? '' : ' (inactive)'}` }))} />
+        setSearchParams({ source_id: value }); setPage(1); setSelected(null); setDetail(null); setModelReview(false);
+      }} options={[...(!source ? [{ value: '', label: 'Select an authorized source' }] : []), ...sources.map((item) => ({ value: item.id, label: `${item.id}${item.active ? '' : ' (inactive)'}` }))]} />
       <div className="feed-review-actions">
         <button type="button" className="btn btn-secondary" onClick={() => { setExceptions(!exceptions); setSummary(false); setModelReview(false); setSelected(null); }}>{exceptions ? 'All transactions' : 'Review exceptions'}</button>
         {['ADMIN', 'SUPERVISOR'].includes(effectiveRole) && <button type="button" className="btn btn-secondary" onClick={() => { setSummary(!summary); setExceptions(false); setModelReview(false); setSelected(null); }}>{summary ? 'Back to transactions' : 'Summary report'}</button>}
@@ -115,42 +127,52 @@ export default function FeedReview() {
     {modelReview && canReviewModel && <PaymentsModelReview />}
     {exceptions && !summary && source && <FeedExceptions key={source} source={source} />}
     {summary && source && <FeedSummary key={source} source={source} />}
-    {error && <p role="alert">{error}</p>}
-    {loading && <p role="status">Loading saved results…</p>}
+    {error && <div role="alert"><p>{error}</p><button className="btn btn-secondary" onClick={() => source ? setListRetry((n) => n + 1) : setRetry((n) => n + 1)}>Retry</button></div>}
+    {loading && <p className="feed-status" role="status">Loading saved results…</p>}
     {!loading && !error && !sources.length && <p>No feed sources are assigned to your account or active team.</p>}
-    {!exceptions && !summary && !(modelReview && canReviewModel) && result && <section className="panel" aria-label="Feed transactions">
+    {!exceptions && !summary && !(modelReview && canReviewModel) && !loading && !error && result && <section className="panel" aria-label="Feed transactions">
+      <FeedCollectionState refreshing={refreshing} empty={!result.items.length}>
       <div className="table-wrap"><table className="data-table">
-        <thead><tr><th>Record</th><th>Vendor</th><th>Department / category</th><th>Amount</th><th>Original date</th><th>Arrival</th><th>Processing</th><th>Coverage</th><th>Evidence</th></tr></thead>
-        <tbody>{result.items.map((row) => <tr key={row.id}>
-          <td data-label="Record">{row.record_id}</td><td data-label="Vendor">{row.vendor_name || 'Unavailable'}</td>
+        <thead><tr><th>Record</th><th>Vendor</th><th>Department / category</th><th>Amount</th><th>Original date</th><th>Arrival</th><th>Processing</th><th>Rule score</th><th>AI score</th><th>Combined risk</th><th>Risk level</th><th>Coverage</th><th>Evidence</th></tr></thead>
+        <tbody>{result.items.map((row) => <tr key={row.id} className={row.risk_score != null && ['HIGH', 'MEDIUM'].includes(row.risk_level) ? `feed-risk-${row.risk_level.toLowerCase()}` : undefined}>
+          <td data-label="Record"><button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelected(row.id)}>{row.record_id}</button></td><td data-label="Vendor">{row.vendor_name || 'Unavailable'}</td>
           <td data-label="Department / category">{row.category || 'Uncategorized'}</td>
           <td data-label="Amount">{row.amount ?? 'Unavailable'} {row.currency}</td>
           <td data-label="Original date">{row.source_date || time(row.transaction_timestamp)}</td><td data-label="Arrival">{time(row.received_at)}</td>
           <td data-label="Processing">{row.processing_status || 'Unavailable'}</td>
+          <td data-label="Rule score"><Score value={row.rule_score} /></td>
+          <td data-label="AI score"><Score value={row.ai_score} unavailable="AI score unavailable" /></td>
+          <td data-label="Combined risk"><Score value={row.risk_score} unavailable="Not scored" /></td>
+          <td data-label="Risk level"><RiskBadge row={row} /></td>
           <td data-label="Coverage">{row.coverage ? `${row.coverage.evaluated}/${row.coverage.total}` : 'Not evaluated'}</td>
           <td data-label="Evidence"><button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelected(row.id)}>Details</button></td>
         </tr>)}</tbody>
       </table></div>
-      {!result.items.length && <p>No canonical feed transactions are available on this page.</p>}
+      </FeedCollectionState>
       <div className="pagination-bar"><button type="button" className="btn btn-secondary btn-sm" disabled={page === 1} onClick={() => { setPage(page - 1); setSelected(null); }}>Previous</button>
         <span> Page {page} · {result.total} records </span>
         <button type="button" className="btn btn-secondary btn-sm" disabled={page * 25 >= result.total} onClick={() => { setPage(page + 1); setSelected(null); }}>Next</button></div>
     </section>}
     {selected && <Panel id="feed-evidence-heading" title="Rule evidence" aria-label="Saved rule evidence"
       actions={<button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelected(null)}>Close details</button>}>
-      {detailError && <p role="alert">{detailError}</p>}
+      {detailError && <div role="alert"><p>{detailError}</p><button className="btn btn-secondary" onClick={() => setDetailRetry((n) => n + 1)}>Retry evidence</button></div>}
       {!detail && !detailError && <p role="status">Loading evidence…</p>}
       {detail && <>
+        <h3>{detail.record_id}</h3>
+        <p>Source: {detail.source_id || source} · Vendor: {detail.vendor_name || 'Unavailable'} · Amount: {detail.amount ?? 'Unavailable'} {detail.currency}</p>
+        <p>Business date: {detail.source_date || time(detail.transaction_timestamp)} · Received: {time(detail.received_at)}</p>
+        <p>Processing: {detail.processing_status || 'Unavailable'} · Coverage: {detail.coverage ? `${detail.coverage.evaluated}/${detail.coverage.total}` : 'Not evaluated'}</p>
+        <p>Rule score: <Score value={detail.rule_score} /> · <RiskBadge row={detail} /></p>
         <p>Department / category: {detail.category || 'Uncategorized'}</p>
         <p>Invoice: {detail.invoice_number || 'Unavailable'} · Evaluated: {time(detail.evaluated_at)}</p>
-        <p>Clock: {detail.time_basis || 'Unavailable'} · Combined risk: {detail.risk_score ?? 'Not scored'} {detail.risk_level}</p>
-        <p>AI anomaly score: {detail.ai_score == null ? 'Not scored' : `${detail.ai_score}/100`}</p>
+        <p>Clock: {detail.time_basis || 'Unavailable'} · Combined risk: <Score value={detail.risk_score} unavailable="Not scored" /></p>
+        <p>AI anomaly score: <Score value={detail.ai_score} unavailable="AI score unavailable" /></p>
         {detail.ai_score != null && <p>The AI score shows how unusual this payment is compared with its reference history. It is not a probability of fraud.</p>}
         {detail.ai_score != null && detail.risk_score == null && <p>Combined risk is unavailable until all five audit checks can be evaluated.</p>}
         {detail.unscored_reason && <p>Scoring reason: {detail.unscored_reason}</p>}
         {modelCapability?.inline_diagnostics && canReviewModel && <PaymentsModelDiagnostic detail={detail} />}
         <ul>{(detail.rules || []).map((rule) => <li key={rule.rule_key}>
-          {rule.rule_key}: <strong>{rule.status}</strong> {rule.detail} {rule.gate_reasons?.join(', ')}
+          {readable(rule.rule_key)}: <strong>{rule.status}</strong> {rule.detail} {rule.gate_reasons?.join(', ')}
         </li>)}</ul>
       </>}
     </Panel>}

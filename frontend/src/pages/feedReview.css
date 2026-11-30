@@ -60,3 +60,17 @@
   .feed-review-page table.feed-summary-table th, .feed-review-page table.feed-summary-table td { display: table-cell; width: auto; padding: 12px var(--space-4); }
   .feed-review-page table.feed-summary-table td::before { content: none; }
 }
+.feed-status { padding: 24px; text-align: center; border: 1px solid var(--color-border, #d9e2ed); border-radius: 8px; }
+.feed-review-page .feed-risk-high { box-shadow: inset 3px 0 var(--color-high, #ad3429); }
+.feed-review-page .feed-risk-medium { box-shadow: inset 3px 0 var(--color-medium, #977018); }
+.feed-review-page .table-wrap, .feed-review-page .table-container { max-width: 100%; min-width: 0; overflow-x: auto; }
+.feed-review-page .table-wrap td { max-width: 280px; }
+@media (max-width: 767px) {
+  .feed-review-page button, .feed-review-page select, .feed-review-page input { min-height: 44px; }
+}
+.feed-review-page .exception-action-fields { display: flex; flex-wrap: wrap; gap: var(--space-3); width: 100%; min-width: 0; padding: 0; border: 0; }
+.feed-review-page .exception-action-fields textarea { width: 100%; }
+@media (max-width: 767px) {
+  .feed-review-page { --control-height: 44px; }
+  .feed-review-page .field select, .feed-review-page .field input { min-height: 44px; }
+}

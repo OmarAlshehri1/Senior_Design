@@ -11,6 +11,17 @@ export default function FeedSummary({ source }) {
   const [filters, setFilters] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [request, setRequest] = useState({ query: { source_id: source } });
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError(''); setReport(null);
+    apiClient.get('/feed-review/summary', { query: request.query })
+      .then((data) => { if (active) { setReport(data); setFilters(request.query); } })
+      .catch((err) => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [request]);
   useEffect(() => {
     let active = true;
     apiClient.get('/feed-review/exception-teams', { query: { source_id: source } })
@@ -23,10 +34,7 @@ export default function FeedSummary({ source }) {
     if (!!start !== !!end || (start && start >= end)) { setError('Supply both dates in increasing order, or leave both empty.'); return; }
     const query = { source_id: source, team_id: team || undefined,
       period_start: start ? `${start}T00:00:00Z` : undefined, period_end: end ? `${end}T00:00:00Z` : undefined };
-    setBusy(true); setError(''); setReport(null);
-    try { setReport(await apiClient.get('/feed-review/summary', { query })); setFilters(query); }
-    catch (err) { setError(err.message); }
-    finally { setBusy(false); }
+    setRequest({ query });
   }
   async function download(format) {
     setBusy(true); setError('');
@@ -35,7 +43,7 @@ export default function FeedSummary({ source }) {
       const url = URL.createObjectURL(blob), anchor = document.createElement('a');
       anchor.href = url; anchor.download = `Feed-Summary.${format}`; anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) { setReport(null); setError(err.message); }
+    } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
   return <section aria-label="Feed summary report"><h2>Feed summary report</h2>
@@ -45,12 +53,14 @@ export default function FeedSummary({ source }) {
         {teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label className="field">Arrival start date (UTC, inclusive) <input type="date" value={start} onChange={(event) => setStart(event.target.value)} /></label>
       <label className="field">Arrival end date (UTC, exclusive) <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} /></label>
-      <button className="btn btn-secondary" type="submit" disabled={busy}>Generate report</button>
+      <button className="btn btn-secondary" type="submit" disabled={busy || loading}>{loading ? 'Loading summary…' : 'Refresh report'}</button>
     </form>
-    {error && <p role="alert">{error}</p>}{busy && <p role="status">Preparing report…</p>}
+    {error && <div role="alert"><p>{error}</p><button className="btn btn-secondary" onClick={() => setRequest({ query: request.query })}>Retry summary</button></div>}
+    {loading && <p className="feed-status" role="status">Loading summary…</p>}{busy && <p role="status">Preparing download…</p>}
     {report && <>
       <p>Scope: {report.scope} · As of: {new Date(report.as_of).toLocaleString()}</p>
       <p>Period: {report.period_start || 'All arrivals'} to {report.period_end || 'present'} · Team: {report.team_id || 'Default scope'}</p>
+      <h3>Processing, risk coverage and review states</h3>
       <dl>{Object.entries(report.counts).map(([key, value]) => <div key={key}><dt>{label(key)}</dt><dd data-summary-count={key}>{value}</dd></div>)}</dl>
       <h3>Recorded payment amounts by currency</h3><p>Recorded amounts are not losses. No currency conversion or combined currency total.</p>
       <div className="table-wrap"><table className="data-table feed-summary-table" aria-label="Summary currencies"><thead><tr><th>Currency</th><th>Transactions</th><th>Amounts recorded</th><th>Total recorded amount</th><th>Failed transaction amount</th></tr></thead>
@@ -67,7 +77,7 @@ export default function FeedSummary({ source }) {
       </> : <p>Department breakdown is unavailable for this report.</p>}
       <h3>Saved rule outcomes</h3><div className="table-wrap"><table className="data-table feed-summary-table" aria-label="Summary rules"><thead><tr><th>Rule</th><th>Passed</th><th>Failed</th><th>Not evaluated</th><th>Missing or unknown outcome</th></tr></thead>
         <tbody>{report.rules.map((rule) => <tr key={rule.rule_key}><td>{label(rule.rule_key)}</td><td>{rule.passed}</td><td>{rule.failed}</td><td>{rule.not_evaluated}</td><td>{rule.missing_or_unknown}</td></tr>)}</tbody></table></div>
-      <p>Schedule: latest {report.schedule.length} of {report.counts.transactions} transactions (maximum {report.schedule_limit}). Aggregate totals cover the full authorized report population.</p>
+      <p>{report.schedule_truncated ? 'Schedule truncated. ' : ''}Schedule: latest {report.schedule.length} of {report.counts.transactions} transactions (maximum {report.schedule_limit}). Aggregate totals cover the full authorized report population.</p>
       <p>Each download generates a fresh snapshot using these report filters and rechecks access. New arrivals or review changes may change the exported totals.</p>
       {['html', 'xlsx', 'pdf'].map((format) => <button className="btn btn-secondary" type="button" key={format} disabled={busy} onClick={() => download(format)}>Summary {format.toUpperCase()}</button>)}
     </>}
