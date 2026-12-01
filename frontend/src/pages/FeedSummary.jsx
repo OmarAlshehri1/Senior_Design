@@ -19,7 +19,7 @@ const count = (value) => (Number.isFinite(value) ? value.toLocaleString('en-US')
 
 // Source-scoped report of uploaded company transactions. This population is
 // separate from Business Reports and the main Dashboard.
-export default function FeedSummary({ source, compactHeader = false }) {
+export default function FeedSummary({ source, compactHeader = false, showSteps = !compactHeader }) {
   const [teams, setTeams] = useState([]);
   const [team, setTeam] = useState('');
   const [mode, setMode] = useState('all');
@@ -69,13 +69,13 @@ export default function FeedSummary({ source, compactHeader = false }) {
   const extraCounts = report ? Object.entries(report.counts ?? {}).filter(([key]) => !KNOWN.has(key)) : [];
 
   return <section className="feed-summary" aria-labelledby="feed-summary-heading" aria-busy={loading}>
-    <CompanyDataSteps source={source} active="summary" />
+    {showSteps && <CompanyDataSteps source={source} active="summary" />}
     <header className="feed-summary-header">
       <div>
-        <p className="page-eyebrow">Uploaded company data</p>
+        <p className="page-eyebrow">{compactHeader ? 'Analysis summary · uploaded file' : 'Uploaded company data'}</p>
         <h2 id="feed-summary-heading" className={compactHeader ? 'sr-only' : undefined}>Analysis Summary</h2>
-        <p className="muted">{source}</p>
-        <details className="view-help"><summary>Report scope</summary><p>Covers transactions uploaded to this source only. They are not part of Business Reports or the main Dashboard.</p></details>
+        {!compactHeader && <p className="muted">{source}</p>}
+        <details className="view-help"><summary>Report scope</summary><p>Covers transactions in this uploaded file only. They are never mixed into connected-data Business Reports or the connected Dashboard.</p></details>
       </div>
       {report && <div className="report-view-actions" role="group" aria-label="Export feed summary">
         {['pdf', 'xlsx', 'html'].map((format) => <button key={format} type="button" className={`btn ${format === 'pdf' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
@@ -85,7 +85,7 @@ export default function FeedSummary({ source, compactHeader = false }) {
       </div>}
     </header>
 
-    <form className="feed-summary-filters" onSubmit={update}>
+    <form className="feed-summary-filters report-generator-form" onSubmit={update}>
       <label className="field"><span className="field-label">Team</span>
         <select value={team} onChange={(event) => setTeam(event.target.value)}><option value="">Default scope for my role</option>
           {teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -107,7 +107,8 @@ export default function FeedSummary({ source, compactHeader = false }) {
       <button className="btn btn-secondary btn-sm" type="button" onClick={() => setRequest({ query: request.query })}>Retry summary</button></div>}
     {loading && !report && <p className="feed-status" role="status">Loading summary…</p>}
 
-    {report && <div className={`feed-summary-body${loading ? ' is-refreshing' : ''}`}>
+    {report && <FeedSummaryPreview report={report} />}
+    {report && <details className="report-full"><summary>View full report</summary><div className={`feed-summary-body${loading ? ' is-refreshing' : ''}`}>
       <dl className="feed-summary-meta">
         <div><dt>Scope</dt><dd><Badge tone="info">{feedScopeLabel(report.scope)}</Badge>{teamName && <span>{teamName}</span>}</dd></div>
         <div><dt>Arrival period (UTC)</dt><dd>{days ? `${days.from} – ${days.to}` : 'All arrivals'}</dd></div>
@@ -155,6 +156,37 @@ export default function FeedSummary({ source, compactHeader = false }) {
       <p className={report.schedule_truncated ? 'report-truncation' : 'muted'} role={report.schedule_truncated ? 'note' : undefined}>
         {report.schedule_truncated ? 'Schedule truncated: ' : ''}the transaction schedule in exports lists the latest {count(report.schedule?.length)} of {count(report.counts?.transactions)} transactions (maximum {count(report.schedule_limit)}). Totals above cover every transaction in scope.
       </p>
-    </div>}
+    </div></details>}
   </section>;
+}
+
+// Compact preview: four numbers, control failures and review state.
+function FeedSummaryPreview({ report }) {
+  const c = report.counts ?? {};
+  const rules = (report.rules ?? []).filter((rule) => Number.isFinite(rule.failed)).sort((a, b) => b.failed - a.failed);
+  const max = Math.max(0, ...rules.map((rule) => rule.failed));
+  const reviewTotal = (c.open_exceptions ?? 0) + (c.in_review ?? 0) + (c.closed_exceptions ?? 0);
+  const review = [['open', 'Open', c.open_exceptions], ['medium', 'In review', c.in_review], ['low', 'Closed', c.closed_exceptions]];
+  return <div className="report-summary">
+    <dl className="report-summary-metrics">
+      <div><dt>Transactions</dt><dd>{count(c.transactions)}</dd></div>
+      <div><dt>Processed</dt><dd>{count(c.completed)}</dd></div>
+      <div className="is-high"><dt>Flagged by rules</dt><dd>{count(c.failed_transactions)}</dd></div>
+      <div><dt>Needs review</dt><dd>{Number.isFinite(c.open_exceptions) && Number.isFinite(c.in_review) ? count(c.open_exceptions + c.in_review) : 'Unavailable'}</dd></div>
+    </dl>
+    <div className="report-summary-charts">
+      <section aria-labelledby="feed-chart-controls"><h3 id="feed-chart-controls">Control failures</h3>
+        {rules.length ? <ol className="report-bars">{rules.map((rule) => <li key={rule.rule_key}><span>{RULE_NAMES[rule.rule_key] ?? readable(rule.rule_key)}</span>
+          <span className="report-bar-track" aria-hidden="true"><span style={{ width: `${max ? (rule.failed / max) * 100 : 0}%` }} /></span><strong>{count(rule.failed)}</strong></li>)}</ol>
+          : <p className="report-document-note">No control results recorded.</p>}
+      </section>
+      <section aria-labelledby="feed-chart-review"><h3 id="feed-chart-review">Review status</h3>
+        {reviewTotal > 0 ? <><div className="report-risk-bar" role="img" aria-label={review.map(([, name, value]) => `${name} ${value ?? 0}`).join(', ')}>
+          {review.map(([key, , value]) => value ? <span key={key} className={`is-${key === 'open' ? 'high' : key}`} style={{ flexGrow: value }} /> : null)}
+        </div>
+        <ul className="report-chart-legend">{review.map(([key, name, value]) => <li key={key} className={`is-${key === 'open' ? 'high' : key}`}><span aria-hidden="true" />{name}<strong>{count(value)}</strong></li>)}</ul></>
+          : <p className="report-document-note">No records needed review.</p>}
+      </section>
+    </div>
+  </div>;
 }

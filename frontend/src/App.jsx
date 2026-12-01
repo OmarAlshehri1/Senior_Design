@@ -39,6 +39,7 @@ const CaseDetail = lazy(() => import('./pages/CaseDetail'));
 const Vendors = lazy(() => import('./pages/Vendors'));
 const VendorProfile = lazy(() => import('./pages/VendorProfile'));
 const UploadedDashboard = lazy(() => import('./workspace/UploadedDashboard.jsx'));
+const UploadedTransactions = lazy(() => import('./workspace/UploadedPages.jsx').then((module) => ({ default: module.UploadedTransactions })));
 const UploadedExceptions = lazy(() => import('./workspace/UploadedPages.jsx').then((module) => ({ default: module.UploadedExceptions })));
 const UploadedReports = lazy(() => import('./workspace/UploadedPages.jsx').then((module) => ({ default: module.UploadedReports })));
 const PasswordRecovery = lazy(() => import('./pages/PasswordRecovery.jsx'));
@@ -63,10 +64,10 @@ function ApplicationRoutes() {
   return (
     <Suspense fallback={<PageFallback />}>
     <Routes>
-      {/* Dashboard, Transactions, Alerts and Reports follow the selected audit-data workspace. */}
+      {/* Dashboard, Transactions, Alerts (Needs Review) and Reports follow the data source chosen in Settings. */}
       <Route path={APPLICATION_ROUTES.DASHBOARD} element={protectedPage(APPLICATION_ROUTES.DASHBOARD, <WorkspaceRoute connected={<Dashboard />} uploaded={(source) => <UploadedDashboard key={source} sourceId={source} />} />)} />
       <Route path={APPLICATION_ROUTES.DASHBOARD_ALIAS} element={protectedPage(APPLICATION_ROUTES.DASHBOARD_ALIAS, <WorkspaceRoute connected={<Dashboard />} uploaded={(source) => <UploadedDashboard key={source} sourceId={source} />} />)} />
-      <Route path={APPLICATION_ROUTES.TRANSACTIONS} element={protectedPage(APPLICATION_ROUTES.TRANSACTIONS, <WorkspaceRoute connected={<Transactions />} uploaded={(source) => <FeedReview key={source} workspaceSource={source} />} />)} />
+      <Route path={APPLICATION_ROUTES.TRANSACTIONS} element={protectedPage(APPLICATION_ROUTES.TRANSACTIONS, <WorkspaceRoute connected={<Transactions />} uploaded={(source) => <UploadedTransactions key={source} sourceId={source} />} />)} />
       <Route path={APPLICATION_ROUTES.FEED_REVIEW} element={protectedPage(APPLICATION_ROUTES.FEED_REVIEW, <FeedReview />)} />
       <Route path={APPLICATION_ROUTES.COMPANY_IMPORTS} element={protectedPage(APPLICATION_ROUTES.COMPANY_IMPORTS, <CompanyImports />)} />
       <Route path={APPLICATION_ROUTES.TRANSACTION_DETAIL} element={protectedPage(APPLICATION_ROUTES.TRANSACTION_DETAIL, <TransactionDetail />)} />

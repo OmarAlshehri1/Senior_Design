@@ -143,15 +143,17 @@ test('business report view: generation state, failure, scope, status and export 
 
 test('feed summary and report hub never claim uploaded rows appear in main reports', async () => {
   const [hub, feed, business] = await Promise.all(['pages/Reports.jsx', 'pages/FeedSummary.jsx', 'components/BusinessReports.jsx'].map((file) => readFile(new URL(`../src/${file}`, import.meta.url), 'utf8')));
-  assert.match(feed, /not part of Business Reports or the main Dashboard/);
+  assert.match(feed, /never mixed into connected-data Business Reports/);
   assert.match(feed, /no conversion or combined total/);
   assert.doesNotMatch(`${hub}${business}`, /uploaded (file|rows|transactions)[^.]*(included|appear|automatically)/i);
-  assert.match(hub, /to="\/feed-review\?view=summary"/);
+  // Uploaded-file reports are reached by choosing the uploaded data source, not a link into Feed Review.
+  assert.doesNotMatch(hub, /feed-review\?view=summary/);
   const { ReportTypePicker } = await vite.ssrLoadModule('/src/pages/Reports.jsx');
-  const html = render(ReportTypePicker, { types: reportTypesFor('SUPERVISOR'), active: 'business', onSelect: () => {} });
-  assert.doesNotMatch(html, /Daily audit summary/, 'Supervisor never sees the Admin-only daily summary');
-  assert.match(html, /aria-pressed="true"[^>]*>[\s\S]*Business report/);
-  assert.match(text(html), /Uploaded source transactions/);
+  const local = (role) => reportTypesFor(role).filter((type) => type.key !== 'feed');
+  const admin = render(ReportTypePicker, { types: local('ADMIN'), active: 'business', onSelect: () => {} });
+  assert.match(admin, /aria-pressed="true"[^>]*>Business report/);
+  assert.match(admin, /aria-pressed="false"[^>]*>Daily audit summary/);
+  assert.equal(render(ReportTypePicker, { types: local('SUPERVISOR'), active: 'business', onSelect: () => {} }), '', 'one report type needs no picker');
 });
 
 test('statuses use backend terminology and file saves always release object URLs', () => {

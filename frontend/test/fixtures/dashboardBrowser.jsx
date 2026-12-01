@@ -73,6 +73,12 @@ apiClient.get = async (path, options) => {
       active_alerts: 46, generated_at: '2026-11-30T09:45:00Z', dataset: { id: 1, label: 'Payments', currency: 'SAR', source_schema: 'payments' } };
   }
   if (path === '/dashboard/categories') return categories();
+  if (path === '/system/dataset') return { enabled: true, currency: 'USD', model_version: 'payments-primary-no-calendar-1.0.0', model_status: 'READY' };
+  if (path === '/dashboard/amount-bands') {
+    if (role === 'AUDITOR') throw Object.assign(new Error('Forbidden'), { status: 403 });
+    const rows = f.empty ? [[0, 1000, 0, 0, 0], [1000, null, 0, 0, 0]] : [[0, 1000, 4100, 30, 0], [1000, 5000, 3600, 60, 2], [5000, 10000, 1900, 110, 30], [10000, 50000, 1700, 540, 160], [50000, 100000, 520, 330, 140], [100000, null, 190, 804, 200]];
+    return { currency: 'USD', excluded_other_currency: f.empty ? 0 : 2, bands: rows.map(([lower, upper, low, medium, high]) => ({ lower, upper, transactions: low + medium + high, total_amount: (lower + (upper ?? lower * 2)) / 2 * (low + medium + high), low, medium, high, unscored: 0 })) };
+  }
   if (path === '/analytics') {
     if (role === 'AUDITOR') throw Object.assign(new Error('Forbidden'), { status: 403 });
     return analytics(options?.query?.period ?? '30_DAYS');

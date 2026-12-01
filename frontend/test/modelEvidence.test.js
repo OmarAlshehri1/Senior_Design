@@ -32,8 +32,10 @@ test('retail presentation has split, exclusion, detection/FPR values and exact p
 test('runtime read uses only system dataset metadata, propagates abort signal and excludes population data', async () => {
   const signal = new AbortController().signal;
   const service = createModelMetadataService({ get: async (path, options) => { assert.equal(path, '/system/dataset'); assert.equal(options.signal, signal); return { model_version: ' 1.0.0 ', model_status: 'READY', ai_score_interpretation: 'Rank', transaction_count: 999, items: ['private'] }; } });
-  assert.deepEqual(await service.get({ signal }), { version: '1.0.0', status: 'READY', interpretation: 'Rank' });
-  assert.deepEqual(await createModelMetadataService({ get: async () => ({ enabled: false }) }).get(), { version: null, status: null, interpretation: null });
+  assert.deepEqual(await service.get({ signal }), { version: '1.0.0', status: 'READY', interpretation: 'Rank', currency: null });
+  const usd = createModelMetadataService({ get: async () => ({ model_version: 'm', currency: 'USD', transaction_count: 9 }) });
+  assert.equal((await usd.get()).currency, 'USD', 'the scoring currency is kept so the live form can match the model');
+  assert.deepEqual(await createModelMetadataService({ get: async () => ({ enabled: false }) }).get(), { version: null, status: null, interpretation: null, currency: null });
   await assert.rejects(createModelMetadataService({ get: async () => { throw new Error('offline'); } }).get(), /offline/);
 });
 test('runtime readiness never implies recent training; absent and unknown versions remain explicit', () => {
@@ -57,7 +59,7 @@ test('example calculation is labeled and links to the real Dashboard flow', () =
   assert.deepEqual(exampleRisk(75, 75), { score: 75, level: 'HIGH' });
   const html = render(components.ModelExample);
   assert.match(html, /Example calculation/); assert.match(html, /does not run inference/);
-  assert.match(html, />76<\/output>/); assert.match(html, /href="\/"[^>]*>Run a live transaction/);
+  assert.match(html, />76<\/output>/); assert.doesNotMatch(html, /Run a live transaction/, 'live transactions belong to Dashboard / Transactions');
   assert.match(html, /type="range"/);
 });
 test('AI Model route and navigation reuse manager permissions; Auditor has neither access nor link', () => {

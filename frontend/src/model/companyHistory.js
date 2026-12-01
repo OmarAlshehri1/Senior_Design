@@ -11,6 +11,7 @@ const aliases = {
   amount: ['amount', 'transactionamount', 'totalamount', 'purchaseamount', 'expenseamount', 'paymentamount', 'total'],
   vendor: ['vendor', 'vendorname', 'supplier', 'suppliername', 'merchant', 'merchantname', 'payeename', 'payee'],
   currency: ['currency', 'currencycode', 'transactioncurrency'],
+  category: ['category', 'expensecategory', 'purchasecategory', 'department', 'costcenter', 'glcategory'],
 };
 
 export function parseHistoryCsv(text) {
@@ -155,17 +156,20 @@ export function analyzeCompanyHistory({ rows, sheet = null, sheets = 1 }) {
   if (new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) throw new Error('Column headings must be unique.');
   const index = Object.fromEntries(Object.entries(aliases).map(([key, names]) => {
     const matches = headers.map((h,i) => names.includes(h) || (key === 'amount' && amountHeaderCurrency(h)) ? i : -1).filter(i=>i>=0);
-    if (matches.length > 1) throw new Error(`More than one ${key} column was found. Keep one clear ${key} heading.`);
+    // Category is descriptive only: the first matching heading is used.
+    if (matches.length > 1 && key !== 'category') throw new Error(`More than one ${key} column was found. Keep one clear ${key} heading.`);
     return [key, matches[0] ?? -1];
   }));
   if (index.amount < 0) throw new Error('Add an Amount column. Vendor and Currency columns are optional.');
   const headerCurrency = amountHeaderCurrency(headers[index.amount]);
-  const vendors = new Map(), currencies = new Map(); let missingAmounts = 0, missingVendors = 0;
+  const vendors = new Map(), currencies = new Map(), categories = new Map(); let missingAmounts = 0, missingVendors = 0;
   const records = rows.slice(1).filter(row => row.some(value => String(value ?? '').trim()));
   if (!records.length) throw new Error('No historical transaction rows were found.');
   for (const row of records) {
     const vendor = String(row[index.vendor] ?? '').trim().replace(/\s+/g, ' ');
     if (vendor) { const key = vendor.toLocaleLowerCase('en-US'); const item = vendors.get(key) || { name: vendor, count: 0 }; item.count++; vendors.set(key, item); } else missingVendors++;
+    const category = index.category < 0 ? '' : String(row[index.category] ?? '').trim().replace(/\s+/g, ' ');
+    if (category) { const key = category.toLocaleLowerCase('en-US'); const item = categories.get(key) || { name: category, count: 0 }; item.count++; categories.set(key, item); }
     const amount = amountValue(row[index.amount]);
     if (amount === null) { missingAmounts++; continue; }
     const rawCurrency = String(row[index.currency] ?? '').trim().toUpperCase();
@@ -183,10 +187,17 @@ export function analyzeCompanyHistory({ rows, sheet = null, sheets = 1 }) {
   const primary = groups[0];
   const bins = primary.min === primary.max ? [{ name: String(primary.min), count: primary.count }] : Array.from({length:5},(_,i)=>({name:`${(primary.min + (primary.max-primary.min)*i/5).toLocaleString('en-US',{maximumFractionDigits:2})}–${(primary.min+(primary.max-primary.min)*(i+1)/5).toLocaleString('en-US',{maximumFractionDigits:2})}`,count:0}));
   if (bins.length > 1) for(const value of primary.values) bins[Math.min(4,Math.floor((value-primary.min)/(primary.max-primary.min)*5))].count++;
+  const amountChart = { key: 'amounts', title:`Amount distribution${primary.currency ? ` · ${primary.currency}` : ''}`, unit:'transactions', items:bins };
+  const vendorChart = activity.length ? { key: 'vendors', title:'Vendor activity', unit:'transactions', items:activity.slice(0,5) } : null;
+  const categoryRanking = [...categories.values()].sort((a,b)=>b.count-a.count || a.name.localeCompare(b.name));
+  // A category chart is shown only when the file actually carries more than one category.
+  const categoryChart = categoryRanking.length > 1 ? { key: 'categories', title:'Category distribution', unit:'transactions', items:categoryRanking.slice(0,5) } : null;
   return { records: records.length, vendorCount: vendors.size, mostFrequent: activity[0]?.name || null, typical: primary.median, currency: primary.currency,
-    chart: activity.length ? { title:'Vendor activity', unit:'transactions', items:activity.slice(0,5) } : { title:`Amount distribution${primary.currency ? ` · ${primary.currency}` : ''}`, unit:'transactions', items:bins },
+    chart: vendorChart ?? amountChart,
+    charts: [vendorChart, bins.length > 1 ? amountChart : null, categoryChart].filter(Boolean).slice(0, 3),
+    categoryCount: categories.size,
     missingAmounts, missingVendors, amountCount: records.length - missingAmounts, sheet, sheets,
-    currencies: groups.map(({ values: _values, ...group }) => group), columns: { amount: rows[0][index.amount], vendor: index.vendor < 0 ? null : rows[0][index.vendor], currency: index.currency < 0 ? (headerCurrency ? `${rows[0][index.amount]} (currency in heading)` : null) : rows[0][index.currency] } };
+    currencies: groups.map(({ values: _values, ...group }) => group), columns: { amount: rows[0][index.amount], vendor: index.vendor < 0 ? null : rows[0][index.vendor], category: index.category < 0 ? null : rows[0][index.category], currency: index.currency < 0 ? (headerCurrency ? `${rows[0][index.amount]} (currency in heading)` : null) : rows[0][index.currency] } };
 }
 
 export async function readCompanyHistory(file, { signal } = {}) {

@@ -66,8 +66,27 @@ export function adaptDashboardSummary(value) {
   });
 }
 
+// Organization risk by amount band (Admin/Supervisor). Rejects malformed data
+// so the Dashboard hides the card instead of drawing invented values.
+export function adaptAmountBands(value) {
+  const bands = value?.bands;
+  const valid = Array.isArray(bands) && bands.length > 0 && bands.every((band) => band
+    && Number.isFinite(Number(band.lower)) && (band.upper === null || Number.isFinite(Number(band.upper)))
+    && ['transactions', 'low', 'medium', 'high', 'unscored'].every((key) => Number.isSafeInteger(band[key]) && band[key] >= 0)
+    && band.low + band.medium + band.high + band.unscored === band.transactions);
+  if (!valid) throw new Error('Risk by transaction size is unavailable.');
+  return Object.freeze({
+    currency: typeof value.currency === 'string' ? value.currency : null,
+    excluded_other_currency: Number.isSafeInteger(value.excluded_other_currency) ? value.excluded_other_currency : 0,
+    bands: Object.freeze(bands.map((band) => Object.freeze({ ...band }))),
+  });
+}
+
 export function createDashboardService(client = apiClient) {
   return Object.freeze({
+    async getAmountBands(options = {}) {
+      return adaptAmountBands(await client.get('/dashboard/amount-bands', options));
+    },
     async getCategories(options = {}) {
       return adaptDashboardCategories(await client.get('/dashboard/categories', options));
     },

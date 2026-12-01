@@ -38,8 +38,11 @@ export function TransactionsTableView({ transactions, highlightId, onOpenTransac
         </thead>
         <tbody>
           {transactions.map((transaction) => {
-            const riskLevel = getTransactionRiskLevel(transaction) ?? 'Not available';
+            // Records still being processed say so; they are never shown as unscored.
+            const riskLevel = getTransactionRiskLevel(transaction) ?? (transaction?.processing ? 'Processing' : 'Not available');
             const transactionId = displayValue(transaction?.id);
+            // Uploaded records carry their own file reference for display.
+            const displayReference = transaction?.reference ?? transactionReference(transactionId);
             const vendor = displayValue(transaction?.vendor);
             const canOpenTransaction = typeof transaction?.id === 'string'
               && transaction.id.trim().length > 0;
@@ -51,17 +54,17 @@ export function TransactionsTableView({ transactions, highlightId, onOpenTransac
                 role={canOpenTransaction ? 'link' : undefined}
                 tabIndex={canOpenTransaction ? 0 : undefined}
                 aria-label={canOpenTransaction
-                  ? `View transaction ${transactionReference(transactionId)}, ${riskLevel}`
+                  ? `View transaction ${displayReference}, ${riskLevel}`
                   : undefined}
                 onClick={() => canOpenTransaction && openTransaction(transaction.id)}
                 onKeyDown={(event) => (
                   canOpenTransaction && handleRowKeyDown(event, transaction.id)
                 )}
               >
-                <td data-label="Transaction" className="cell-reference"><TransactionReference value={transaction?.id} />{transaction?.category && <span className="secondary-metadata">{transaction.category}</span>}</td>
+                <td data-label="Transaction" className="cell-reference">{transaction?.reference ? <span className="reference-text truncate" title={transaction.reference}>{transaction.reference}</span> : <TransactionReference value={transaction?.id} />}{transaction?.category && <span className="secondary-metadata">{transaction.category}</span>}</td>
                 <td data-label="Vendor" title={vendor}><span className="vendor-cell-content">{transaction?.vendorId ? <Link to={`/vendors/${transaction.vendorId}`} onClick={(event) => event.stopPropagation()}>{vendor}</Link> : vendor}<VendorMonitoringIndicator status={transaction?.vendorMonitoringStatus} /></span></td>
                 <td data-label="Amount" className="numeric">{formatAmount(transaction?.amount, transaction?.currency)}</td>
-                <td data-label="Rule status"><span className={ruleStatusPillClass(transaction?.ruleStatus)}>{displayValue(transaction?.ruleStatus)}</span></td>
+                <td data-label="Rule status"><span className={ruleStatusPillClass(transaction?.ruleStatus)}>{displayValue(transaction?.ruleStatus)}</span>{transaction?.failedRules?.length > 0 && <span className="secondary-metadata" title={transaction.failedRules.join(', ')}>{transaction.failedRules.length === 1 ? transaction.failedRules[0] : `${transaction.failedRules.length} controls failed`}</span>}</td>
                 <td data-label="Risk"><span className={riskStatusPillClass(riskLevel)}>{riskLevel}</span>{Number.isFinite(transaction?.riskScore) && <span className="secondary-metadata">Score {transaction.riskScore}</span>}</td>
                 <td data-label="Time"><DateTime value={transaction?.timestamp} compact /></td>
                 <td data-label="" className="cell-actions">{canOpenTransaction && <span className="row-chevron" aria-hidden="true"><ChevronRightIcon /></span>}</td>

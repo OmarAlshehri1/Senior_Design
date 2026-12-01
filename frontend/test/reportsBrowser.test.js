@@ -33,7 +33,13 @@ test('local browser: reports by role, generation, failures, exports, history, fe
     // Admin: all three report types; Business report opens the latest saved report.
     await cdp('Page.navigate', { url: `${origin}/reports` });
     await waitFor("document.querySelector('.report-document')");
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.report-type strong')].map(n => n.textContent)"), ['Business report', 'Daily audit summary', 'Analysis Summary']);
+    // Report type → date → generate, then a compact preview; the full document is one click away.
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.report-type-option')].map(n => n.textContent)"), ['Business report', 'Daily audit summary']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.report-summary-metrics dt')].map(n => n.textContent)"), ['Transactions', 'Evaluated', 'High risk', 'With rule exceptions']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.report-summary-charts h3')].map(n => n.textContent)"), ['Risk composition', 'Control failures']);
+    assert.equal(await evaluate("document.querySelector('.report-full').open"), false, 'the long document is not shown by default');
+    assert.equal(await evaluate("document.querySelector('.report-document').checkVisibility()"), false);
+    await evaluate("document.querySelector('.report-full').open = true");
     const page = await text();
     assert.match(page, /29 Nov 2026/);
     assert.match(page, /Organization/);
@@ -77,8 +83,8 @@ test('local browser: reports by role, generation, failures, exports, history, fe
     assert.equal(await evaluate("window.fixture.calls.find(c => c.method === 'POST' && c.path === '/reports/business').body.use_gemini"), false);
     await evaluate("window.fixture.fail.add('post:/reports/business')");
     await evaluate("document.querySelectorAll('.report-radio input')[1].click()");
-    await waitFor("document.querySelector('.report-form input[type=date]')");
-    await evaluate("(() => { const input = document.querySelector('.report-form input[type=date]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '2026-11-20'); input.dispatchEvent(new Event('input', { bubbles: true })); })()");
+    await waitFor("document.querySelector('.report-generator-form input[type=date]')");
+    await evaluate("(() => { const input = document.querySelector('.report-generator-form input[type=date]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '2026-11-20'); input.dispatchEvent(new Event('input', { bubbles: true })); })()");
     await clickText('Generate report');
     await waitFor("document.body.innerText.includes('could not be generated')");
     const failedPost = await evaluate("window.fixture.calls.filter(c => c.method === 'POST' && c.path === '/reports/business').at(-1).body");
@@ -88,7 +94,7 @@ test('local browser: reports by role, generation, failures, exports, history, fe
     await evaluate("window.fixture.fail.clear()");
 
     // Daily audit summary: Admin only, Excel only.
-    await evaluate("[...document.querySelectorAll('button.report-type')].find(el => el.querySelector('strong').textContent === 'Daily audit summary').click()");
+    await evaluate("[...document.querySelectorAll('.report-type-option')].find(el => el.textContent === 'Daily audit summary').click()");
     await waitFor("document.querySelector('#daily-report-heading')");
     const daily = await evaluate("document.querySelector('.daily-reports').innerText");
     assert.match(daily, /Download Excel/);
@@ -105,13 +111,15 @@ test('local browser: reports by role, generation, failures, exports, history, fe
     assert.equal(new URL(await evaluate('location.href')).searchParams.get('type'), 'daily');
     await responsive('daily');
 
-    // Feed summary: reached from Reports, source-scoped, readable dates, separate currencies.
-    await evaluate("document.querySelector('a.report-type[href=\"/feed-review?view=summary\"]').click()");
+    // Uploaded-file Analysis Summary: source-scoped, compact preview first, readable dates, separate currencies.
+    // (In the app it is shown on Reports when an uploaded file is the active data source.)
+    await cdp('Page.navigate', { url: `${origin}/feed-review?view=summary` });
     await waitFor("document.querySelector('[data-summary-count=transactions]')");
-    assert.equal(new URL(await evaluate('location.href')).searchParams.get('view'), 'summary');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.feed-summary .report-summary-metrics dt')].map(n => n.textContent)"), ['Transactions', 'Processed', 'Flagged by rules', 'Needs review']);
     await evaluate("document.querySelector('.feed-summary .view-help summary').click()");
+    await evaluate("document.querySelector('.feed-summary .report-full').open = true");
     const feed = await evaluate("document.querySelector('.feed-summary').innerText");
-    assert.match(feed, /not part of Business Reports or the main Dashboard/);
+    assert.match(feed, /never mixed into connected-data Business Reports/);
     assert.match(feed, /Whole source/);
     assert.match(feed, /21,480,390\.25 SAR[\s\S]*145,200\.00 USD/);
     assert.doesNotMatch(feed, /21,625,590/, 'currencies are never added together');
@@ -137,7 +145,7 @@ test('local browser: reports by role, generation, failures, exports, history, fe
     // Supervisor: team-scoped business report, no daily summaries.
     await cdp('Page.navigate', { url: `${origin}/reports?role=SUPERVISOR&type=daily` });
     await waitFor("document.querySelector('.report-document')");
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.report-type strong')].map(n => n.textContent)"), ['Business report', 'Analysis Summary']);
+    assert.equal(await evaluate("document.querySelectorAll('.report-type-option').length"), 0, 'one report type needs no picker');
     assert.match(await text(), /Team · Riyadh audit team/);
     assert.equal(await calls('GET', '/reports'), 0, 'Supervisor never requests Admin daily summaries');
 

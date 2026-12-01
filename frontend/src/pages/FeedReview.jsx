@@ -137,8 +137,8 @@ export default function FeedReview({ workspaceSource = null }) {
       </div>}
     </section>}
     {modelReview && canReviewModel && <PaymentsModelReview />}
-    {exceptions && !summary && source && <FeedExceptions key={source} source={source} />}
-    {summary && source && <FeedSummary key={source} source={source} compactHeader />}
+    {exceptions && !summary && source && <FeedExceptions key={source} source={source} showSteps />}
+    {summary && source && <FeedSummary key={source} source={source} compactHeader showSteps />}
     {error && <div role="alert"><p>{error}</p><button className="btn btn-secondary" onClick={() => source ? setListRetry((n) => n + 1) : setRetry((n) => n + 1)}>Retry</button></div>}
     {loading && <p className="feed-status" role="status">Loading saved results…</p>}
     {!loading && !error && !sources.length && <p>No company files are assigned to you or your team.</p>}

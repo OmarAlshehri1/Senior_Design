@@ -101,8 +101,8 @@ test('workspace is per identity, survives reload, and falls back when a source i
   assert.deepEqual(resolveWorkspace(uploaded, [{ id: 'other' }], 'success'), CONNECTED_WORKSPACE);
   assert.deepEqual(resolveWorkspace(uploaded, [], 'loading'), uploaded);
   assert.equal(isUploaded(CONNECTED_WORKSPACE), false);
-  assert.equal(uploadedPageFor('/alerts'), 'Exceptions');assert.equal(uploadedPageFor('/vendors'), null);assert.equal(uploadedPageFor('/transactions/'), 'Transactions');
-  assert.equal(navigationLabel({ to: '/alerts', label: 'Alerts' }, uploaded), 'Exceptions');
+  assert.equal(uploadedPageFor('/alerts'), 'Needs Review');assert.equal(uploadedPageFor('/vendors'), null);assert.equal(uploadedPageFor('/transactions/'), 'Transactions');
+  assert.equal(navigationLabel({ to: '/alerts', label: 'Alerts' }, uploaded), 'Needs Review');
   assert.equal(navigationLabel({ to: '/alerts', label: 'Alerts' }, CONNECTED_WORKSPACE), 'Alerts');
 });
 
@@ -122,7 +122,7 @@ test('uploaded dashboard model uses only returned Feed summary counts', () => {
 });
 
 test('live examples fill every rule input; readiness mirrors backend eligibility without predicting outcomes', () => {
-  assert.deepEqual(Object.values(LIVE_EXAMPLES).map((example) => example.label), ['Standard purchase', 'Approval-control example', 'Vendor-review example']);
+  assert.deepEqual(Object.values(LIVE_EXAMPLES).map((example) => example.label), ['Routine payment', 'Above approval limit', 'Unregistered supplier', 'Multiple control issues']);
   for (const example of Object.values(LIVE_EXAMPLES)) {
     const fields = example.fields();
     assert.doesNotMatch(JSON.stringify({ ...example, fields }), /guarantee|risk_level|risk_score|rule_results|high risk|medium risk/i);

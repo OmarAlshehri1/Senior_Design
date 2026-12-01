@@ -35,11 +35,13 @@ test('the first screen stays eager while other routes are split into their own c
   assert.match(app, /<Suspense fallback={<PageFallback \/>}>/);
 });
 
-test('company data has its own navigation group and items no longer share icons', () => {
+test('company data is one Import Transactions entry and items no longer share icons', () => {
   for (const role of [ROLE_KEYS.ADMIN, ROLE_KEYS.SUPERVISOR, ROLE_KEYS.AUDITOR]) {
     const groups = getNavigationState(role);
     const data = groups.find((group) => group.label === 'Company data');
-    assert.deepEqual(data.links.map((link) => link.label), ['Import', 'Uploaded Transactions'], role);
+    // Uploaded files are chosen in Settings → Data Source, not a second navigation product.
+    assert.deepEqual(data.links.map((link) => link.label), ['Import Transactions'], role);
+    assert.ok(groups.flatMap((group) => group.links).every((link) => !['/feed-review', '/analytics'].includes(link.to)), role);
     const icons = groups.flatMap((group) => group.links).filter((link) => ['/ai-model', '/analytics', '/imports', '/feed-review', '/transactions'].includes(link.to)).map((link) => link.icon);
     assert.equal(new Set(icons).size, icons.length, `distinct icons for ${role}`);
     assert.ok(groups.find((group) => group.label === 'Monitoring').links.every((link) => !['/imports', '/feed-review'].includes(link.to)));

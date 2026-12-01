@@ -28,6 +28,7 @@ apiClient.get=async(path,options)=>{
   value=tx(who,path.split('/').pop());
   if(f.holdDetails)await new Promise(resolve=>f.holds.push(()=>resolve()));
  }
+ else if(path==='/dashboard/amount-bands'){if(who.role==='AUDITOR')throw Object.assign(new Error('Forbidden'),{status:403});return { currency: 'USD', excluded_other_currency: 0, bands: [{ lower: 0, upper: 1000, transactions: 30, total_amount: 12000, low: 28, medium: 2, high: 0, unscored: 0 }, { lower: 1000, upper: null, transactions: 12, total_amount: 90000, low: 6, medium: 4, high: 2, unscored: 0 }] };}
  else if(path==='/dashboard/summary')return {total_transactions:rows(who).length,transactions_evaluated:0,high_risk_transactions:0,medium_risk_transactions:0,low_risk_transactions:0,active_alerts:0,average_risk_score:0};
  else if(path==='/dashboard/categories')return {total_transactions:rows(who).length,items:rows(who).length?[{category:who.role==='ADMIN'?'ADMIN_CATEGORY':'Assigned category',transactions:rows(who).length,high_risk_transactions:0}]:[]};
  else if(path==='/alerts/filter-options')return {supported:false};

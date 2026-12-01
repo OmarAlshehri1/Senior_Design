@@ -48,24 +48,26 @@ const NAVIGATION_ICONS = Object.freeze({
 
 export default function Sidebar({ containerRef, closeButtonRef, isOpen, onClose }) {
   const { effectiveRole } = useAuthorization();
-  const [feedAvailable, setFeedAvailable] = useState(false);
   const [importsAvailable, setImportsAvailable] = useState(false);
+  // Imports are an Admin capability; feed availability comes from the shared
+  // workspace context instead of a second capability request.
   useEffect(() => {
     const controller = new AbortController();
-    setFeedAvailable(false);
     setImportsAvailable(false);
     if (effectiveRole === 'ADMIN') {
       apiClient.get('/company-imports/capabilities', { signal: controller.signal })
         .then((value) => { if (!controller.signal.aborted) setImportsAvailable(value.enabled === true); })
         .catch(() => { if (!controller.signal.aborted) setImportsAvailable(false); });
     }
-    apiClient.get('/feed-review/capabilities', { signal: controller.signal })
-      .then((value) => { if (!controller.signal.aborted) setFeedAvailable(value.enabled === true); })
-      .catch(() => { if (!controller.signal.aborted) setFeedAvailable(false); });
     return () => controller.abort();
   }, [effectiveRole]);
   const navigationGroups = effectiveRole ? getNavigationState(effectiveRole) : NAVIGATION_GROUPS;
-  // In Uploaded data, Alerts shows feed exceptions and is named accordingly.
+  const visibleLink = (to) => {
+    if (to === APPLICATION_ROUTES.AI_MODEL && !['ADMIN', 'SUPERVISOR'].includes(effectiveRole)) return false;
+    if (to === APPLICATION_ROUTES.COMPANY_IMPORTS && !importsAvailable) return false;
+    return true;
+  };
+  // In an uploaded source, Alerts presents the file's review queue as Needs Review.
   const { workspace } = useWorkspace();
 
   return (
@@ -80,13 +82,11 @@ export default function Sidebar({ containerRef, closeButtonRef, isOpen, onClose 
         </button>
       </div>
       <nav className="sidebar-nav" aria-label="Primary navigation">
-        {navigationGroups.map((group) => (
+        {navigationGroups.map((group) => ({ ...group, links: group.links.filter(({ to }) => visibleLink(to)) }))
+          .filter((group) => group.links.length > 0).map((group) => (
           <div className="sidebar-nav-group" key={group.label}>
             <span className="sidebar-nav-label">{group.label}</span>
             {group.links.map(({ to, label, icon, end, restricted = false }) => {
-              if ([APPLICATION_ROUTES.ANALYTICS, APPLICATION_ROUTES.AI_MODEL].includes(to) && !['ADMIN', 'SUPERVISOR'].includes(effectiveRole)) return null;
-              if (to === APPLICATION_ROUTES.FEED_REVIEW && !feedAvailable) return null;
-              if (to === APPLICATION_ROUTES.COMPANY_IMPORTS && !importsAvailable) return null;
               const Icon = NAVIGATION_ICONS[icon];
               if (restricted) {
                 return (

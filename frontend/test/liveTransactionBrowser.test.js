@@ -77,7 +77,7 @@ test('local browser: live creation, roles, pending response, errors, refresh, no
     };
     const setInput = (name, value) => evaluate(`(() => { const input = document.querySelector('input[name="${name}"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     const posts = () => evaluate("window.fixture.calls.filter(c => c.method === 'POST').length");
-    const getCounts = () => evaluate("Object.fromEntries(['/transactions', '/transactions/filter-options', '/dashboard/summary', '/dashboard/categories', '/alerts', '/notifications'].map(path => [path, window.fixture.calls.filter(c => c.path === path && c.method === 'GET').length]))");
+    const getCounts = () => evaluate("Object.fromEntries(['/transactions', '/dashboard/summary', '/dashboard/categories', '/alerts', '/notifications'].map(path => [path, window.fixture.calls.filter(c => c.path === path && c.method === 'GET').length]))");
     await cdp('Page.navigate', { url: `${origin}/__phase2?role=AUDITOR` });
     await waitFor("window.fixture && document.body.innerText.includes('Recent assigned transactions')");
     assert.equal(await evaluate("document.body.innerText.includes('Run live transaction')"), false);
@@ -86,30 +86,36 @@ test('local browser: live creation, roles, pending response, errors, refresh, no
       await cdp('Page.navigate', { url: `${origin}/__phase2?role=${role}` });
       await waitFor("document.body.innerText.includes('Run live transaction')");
       await click('Run live transaction');
-      await waitFor("document.querySelector('[role=dialog] input[name=id]')");
+      await waitFor("document.querySelector('[role=dialog] input[name=vendor_name]')");
+      // The stored ID keeps live provenance; it is an advanced detail, not a primary field.
       assert.match(await evaluate("document.querySelector('input[name=id]').value"), /^EXPO-\d{8}-/);
-      assert.equal(await evaluate("document.activeElement.name"), 'id');
+      assert.equal(await evaluate("document.activeElement.name"), 'vendor_name');
       if (role === 'SUPERVISOR') await click('Close');
     }
     await responsive('editing');
-    // Phase 9: every rule input is visible (nothing hidden behind a disclosure) and
-    // keyboard order moves from one field group to the next inside the modal.
-    assert.equal(await evaluate("!!document.querySelector('form details')"), false);
-    assert.equal(await evaluate("['id','timestamp','vendor_id','vendor_name','invoice_number','category','amount','currency','created_by','approved_by','approver_role','approval_limit'].every(name => document.querySelector(`input[name=${name}]`)?.checkVisibility())"), true);
-    await evaluate("document.querySelector('input[name=category]').focus()");
-    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', windowsVirtualKeyCode: 9 });
-    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', windowsVirtualKeyCode: 9 });
-    assert.equal(await evaluate('document.activeElement.name'), 'vendor_id');
-    // Input-only example: fills every rule-relevant field; no request is sent.
+    // EXPO form: four primary inputs; rule-specific details are collapsed under Advanced details.
+    assert.equal(await evaluate("['vendor_name','amount','category','timestamp'].every(name => document.querySelector(`input[name=${name}]`)?.checkVisibility())"), true);
+    assert.equal(await evaluate("document.querySelector('.live-advanced').open"), false);
+    assert.equal(await evaluate("['vendor_id','invoice_number','created_by','approved_by','approver_role','approval_limit'].some(name => document.querySelector(`input[name=${name}]`).checkVisibility())"), false);
+    // Missing inputs are explained before submission and nothing can be sent.
+    assert.equal(await evaluate("document.querySelector('[role=dialog] button[type=submit]').disabled"), true);
+    assert.match(await evaluate("document.querySelector('.live-readiness').innerText"), /to complete[\s\S]*Vendor or vendor ID is required/);
+    assert.equal(await posts(), 0);
+    // A preset fills a complete, valid transaction in one click; no request is sent.
     await evaluate("document.querySelector('.live-example').click()");
-    await waitFor("document.querySelector('input[name=amount]').value === '250'");
+    await waitFor("document.querySelector('input[name=amount]').value === '2450.00'");
     assert.equal(await evaluate("['timestamp','vendor_id','vendor_name','invoice_number','category','amount','currency','created_by','approved_by','approver_role','approval_limit'].every(name => document.querySelector(`input[name=${name}]`).value.trim() !== '')"), true);
-    assert.match(await evaluate("document.querySelector('.live-readiness').innerText"), /5\/5 controls have their required inputs/);
+    assert.match(await evaluate("document.querySelector('.live-readiness').innerText"), /Ready[\s\S]*all five controls and the AI score/);
     assert.doesNotMatch(await evaluate("document.querySelector('.live-examples').innerText"), /guaranteed|high risk|medium risk/i);
     assert.equal(await posts(), 0);
-    await click('Reset form');
+    // A currency the model cannot score is caught before submission (the cause of "Risk: Not available").
+    await evaluate("document.querySelector('.live-advanced').open = true");
+    await setInput('currency', 'SAR');
+    assert.match(await evaluate("document.querySelector('.live-readiness').innerText"), /scores USD payments only/);
+    assert.equal(await evaluate("document.querySelector('[role=dialog] button[type=submit]').disabled"), true);
+    await setInput('currency', 'USD');
     await setInput('id', 'ENTERED-ID'); await setInput('vendor_name', 'Entered supplier');
-    await setInput('amount', '25.75'); await setInput('currency', 'SAR');
+    await setInput('amount', '25.75');
     await setInput('category', 'Entered category'); await setInput('invoice_number', 'INPUT-INVOICE');
     await evaluate("window.fixture.hold = true");
     const countsBefore = await getCounts();
@@ -119,7 +125,7 @@ test('local browser: live creation, roles, pending response, errors, refresh, no
     const posted = await evaluate("window.fixture.calls.find(c => c.method === 'POST')");
     assert.equal(posted.path, '/transactions');
     assert.equal(posted.body.id, 'ENTERED-ID'); assert.equal(posted.body.vendor_name, 'Entered supplier');
-    assert.equal(posted.body.amount, 25.75); assert.equal(posted.body.currency, 'SAR'); assert.equal(posted.body.invoice_number, 'INPUT-INVOICE');
+    assert.equal(posted.body.amount, 25.75); assert.equal(posted.body.currency, 'USD'); assert.equal(posted.body.invoice_number, 'INPUT-INVOICE');
     await responsive('processing');
     assert.equal(await posts(), 1);
     await evaluate('window.fixture.release()');
@@ -137,8 +143,10 @@ test('local browser: live creation, roles, pending response, errors, refresh, no
     assert.equal(await evaluate("document.body.innerText.includes('Authoritative review alert')"), false);
     await click('Run another transaction');
     const firstId = await evaluate("document.querySelector('input[name=id]').value");
-    await click('Reset form');
+    await click('Reset');
     assert.notEqual(await evaluate("document.querySelector('input[name=id]').value"), firstId);
+    await evaluate("document.querySelector('.live-example').click()");
+    await waitFor("!document.querySelector('[role=dialog] button[type=submit]').disabled");
     // Failed POSTs stay in the editable form and never retry themselves.
     for (const status of [409, 400, 422, 401, 403, 503]) {
       await evaluate(`window.fixture.hold = false; window.fixture.status = ${status}`);

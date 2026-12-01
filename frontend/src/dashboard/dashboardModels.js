@@ -209,3 +209,38 @@ export function dashboardInsights({ assigned = false, riskCounts, summary, ranki
   }
   return insights.slice(0, 3);
 }
+
+// Risk by transaction size. Bands, counts and amounts are returned by the
+// backend; the model only orders them and computes bar proportions.
+export function compactMoney(value, currency) {
+  if (!Number.isFinite(value)) return '';
+  const abs = Math.abs(value);
+  const [divisor, suffix] = abs >= 1e9 ? [1e9, 'B'] : abs >= 1e6 ? [1e6, 'M'] : abs >= 1e3 ? [1e3, 'K'] : [1, ''];
+  const number = value / divisor;
+  const text = `${Number.isInteger(number) ? number : number.toFixed(number < 10 ? 1 : 0)}${suffix}`;
+  return currency === 'USD' ? `$${text}` : `${text}${currency ? ` ${currency}` : ''}`;
+}
+export function bandLabel(lower, upper, currency) {
+  if (upper === null) return `${compactMoney(lower, currency)}+`;
+  if (lower === 0) return `Under ${compactMoney(upper, currency)}`;
+  return `${compactMoney(lower, currency)}–${compactMoney(upper, currency).replace(/^\$/, '')}`;
+}
+export function amountBandModel(data) {
+  const bands = Array.isArray(data?.bands) ? data.bands : [];
+  if (!bands.length) return null;
+  const currency = typeof data.currency === 'string' ? data.currency : null;
+  const items = bands.map((band) => Object.freeze({
+    key: `${band.lower}-${band.upper ?? 'up'}`,
+    label: bandLabel(Number(band.lower), band.upper == null ? null : Number(band.upper), currency),
+    transactions: count(band.transactions), amount: Number(band.total_amount),
+    low: count(band.low), medium: count(band.medium), high: count(band.high), unscored: count(band.unscored),
+    amountLabel: compactMoney(Number(band.total_amount), currency),
+  }));
+  const max = Math.max(0, ...items.map((item) => item.transactions));
+  const total = items.reduce((sum, item) => sum + item.transactions, 0);
+  const elevated = items.reduce((sum, item) => sum + item.medium + item.high, 0);
+  const top = elevated ? [...items].sort((a, b) => (b.medium + b.high) - (a.medium + a.high))[0] : null;
+  return Object.freeze({ currency, items, max, total, elevated, top,
+    topShare: top ? percentOf(top.medium + top.high, elevated) : null,
+    excluded: count(data.excluded_other_currency) });
+}

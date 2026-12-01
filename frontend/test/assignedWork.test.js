@@ -65,10 +65,10 @@ test('Dashboard and vendor metrics use subtle assigned-work language only for Au
  const profile=render(VendorProfileContent,{assigned:true,bundle:{vendor:{id:'v',name:'Registry Vendor'},transactions:[]},can:()=>false});
  assert.match(profile,/No assigned transactions for this vendor/);assert.match(profile,/Registry information remains available/);
 });
-test('Analytics navigation is absent for Auditor; manager routes remain allowed and manual access is denied',async()=>{
+test('Analytics is out of primary navigation; manager routes remain allowed and manual Auditor access is denied',async()=>{
  for(const role of ['ADMIN','SUPERVISOR','AUDITOR']) {
   const links=getNavigationState(role).flatMap(group=>group.links);
-  assert.equal(links.some(link=>link.to==='/analytics'),role!=='AUDITOR');
+  assert.equal(links.some(link=>link.to==='/analytics'),false);
   assert.equal(resolvePreviewRouteAccess('/analytics',role),role==='AUDITOR'?'FORBIDDEN':'ALLOWED');
  }
  const Analytics=(await vite.ssrLoadModule('/src/components/AuditAnalytics.jsx')).default;

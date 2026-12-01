@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { PageHeader, Panel, Badge } from '../components/ui/Layout.jsx';
 import useAuthorization from '../auth/useAuthorization.js';
 import Forbidden from './Forbidden.jsx';
@@ -7,7 +6,6 @@ import { modelMetadataService } from '../services/modelMetadataService.js';
 import { RETAIL_EVIDENCE as retail, PAYMENTS_EVIDENCE as payments, percent, exampleRisk } from '../model/modelEvidence.js';
 import '../styles/model.css';
 import CompanyLearning from '../model/CompanyLearning.jsx';
-import { useWorkspace } from '../workspace/WorkspaceProvider.jsx';
 
 const count = (value) => value.toLocaleString('en-US');
 // The real model lifecycle. Stages 1–6 are completed offline under review;
@@ -45,8 +43,6 @@ export function RuntimeModelCard({ metadata, loading, retry }) {
 }
 
 export function ModelExample() {
-  // Live transactions belong to connected data.
-  const { selectConnected } = useWorkspace();
   const [rules, setRules] = useState(80);
   const [ai, setAi] = useState(70);
   const result = exampleRisk(rules, ai);
@@ -59,7 +55,6 @@ export function ModelExample() {
       </div>
       <div className="model-example-result" aria-live="polite" aria-atomic="true"><p className="model-kicker">Example calculation</p><p>{rules} × 60% + {ai} × 40%</p><output htmlFor="example-rule example-ai">{result.score}</output><Badge tone={result.level.toLowerCase()}> {result.level} </Badge><p>Combined Risk · requires review</p></div>
     </div>
-    <Link className="btn btn-primary model-live-link" to="/" state={{ openLiveTransaction: true }} onClick={() => selectConnected()}>Run a live transaction</Link>
   </Panel>;
 }
 
@@ -101,8 +96,13 @@ export function TechnicalEvidence({ metadata = null, loading = false, retry = ()
   </div>;
 }
 
+const LEARNING_FLOW = Object.freeze([
+  ['Historical company data', 'Past transactions from your company'],
+  ['Patterns learned', 'Typical vendors, amounts and categories'],
+  ['Profile ready', 'Unusual activity stands out for review'],
+]);
+
 export function ModelEvidence({ metadata = null, loading = false, retry = () => {} }) {
-  const { selectConnected } = useWorkspace();
   const ready = metadata?.status === 'READY';
   const knownModel = metadata?.version === retail.model_version || metadata?.version === payments.version;
   return <div className="page model-page model-simple-page">
@@ -111,9 +111,10 @@ export function ModelEvidence({ metadata = null, loading = false, retry = () => 
       <div><p className="model-kicker">Active model</p><h2>{knownModel ? 'Isolation Forest' : metadata?.version ? 'Anomaly detection model' : 'Model status unavailable'}</h2><p>Detects unusual transaction patterns using historical behavior.</p></div>
       <div role="status"><Badge tone={ready ? 'low' : 'neutral'}>{loading ? 'Checking model…' : ready ? 'Ready' : metadata?.status ? 'Not ready' : 'Status unavailable'}</Badge>{!loading && !metadata?.status && <button type="button" className="btn btn-secondary" onClick={retry}>Refresh model status</button>}</div>
     </section>
+    <ol className="model-learning-flow" aria-label="How the model learns">{LEARNING_FLOW.map(([title, text], index) => <li key={title}>
+      <span className="model-learning-step" aria-hidden="true">{index + 1}</span><strong>{title}</strong><small>{text}</small></li>)}</ol>
     <CompanyLearning />
     <section className="model-weighting" aria-label="Risk contribution"><div><span>Accounting Rules</span><strong>60%</strong></div><span aria-hidden="true">+</span><div><span>AI Pattern Score</span><strong>40%</strong></div><span aria-hidden="true">=</span><div><span>Final Risk</span><strong>Human review</strong></div></section>
-    <div className="model-primary-action"><Link className="btn btn-primary" to="/" state={{openLiveTransaction:true}} onClick={()=>selectConnected()}>Run live transaction</Link></div>
     <details className="model-technical model-all-details"><summary>View technical details</summary><TechnicalEvidence metadata={metadata} loading={loading} retry={retry} /></details>
   </div>;
 }

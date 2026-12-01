@@ -122,56 +122,67 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
     await waitFor("document.body.innerText.includes('TX-0012') && !document.body.innerText.includes('TX-0001')");
     assert.deepEqual(await evaluate("[...new Set(document.body.innerText.match(/TX-\\d{4}/g))].sort()"), ['TX-0002', 'TX-0003', 'TX-0006', 'TX-0010', 'TX-0012']);
 
-    // FLOW C: Uploaded Data workspace end to end, then Return to Connected Data.
+    // FLOW C: Settings → Data Source → Uploaded File; the same pages follow the source; then back to Connected.
     await as('admin', '/');
-    await waitFor("document.querySelector('.workspace-bar select')");
+    assert.equal(await evaluate("!!document.querySelector('.workspace-bar')"), false, 'no global workspace selector');
     const connectedSummaryCalls = await calls("c.path === '/dashboard/summary'");
-    await setValue('.workspace-bar select', 'acme-upload-2026');
-    await waitFor("document.body.innerText.includes('Uploaded transactions') && document.body.innerText.includes('1,240')");
-    assert.match(await text(), /Uploaded data[\s\S]*acme-upload-2026/);
-    assert.doesNotMatch(await evaluate("document.querySelector('main').innerText"), /47,532/, 'connected numbers never appear in the uploaded dashboard');
+    await navigate('/settings');
+    await waitFor("[...document.querySelectorAll('#data-source button')].some(b => b.textContent.trim() === 'Use uploaded data')");
+    assert.match(await evaluate("document.querySelector('#data-source').innerText"), /Connected System[\s\S]*Active[\s\S]*Uploaded File[\s\S]*acme-upload-2026/);
+    await clickText('Use uploaded data');
+    await waitFor("document.querySelector('.data-source-message')?.textContent.includes('acme-upload-2026')");
+    await viewports('settings-data-source');
+    await navigate('/');
+    await waitFor("document.querySelector('.source-indicator') && document.body.innerText.includes('1,240')");
+    assert.doesNotMatch(await evaluate("document.querySelector('main').innerText"), /47,532/, 'connected numbers never appear for the uploaded source');
     assert.equal(await calls("c.path === '/dashboard/summary'"), connectedSummaryCalls, 'uploaded dashboard reads Feed endpoints only');
+    // Same Dashboard structure: KPI cards, card grid and recent transactions table.
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.kpi-card dt')].map(n => n.textContent)"), ['Transactions', 'Evaluated', 'Flagged by rules', 'Needs review']);
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h => h.textContent)"),
-      ['Processing status', 'Evaluation and risk coverage', 'Control outcomes', 'Exceptions and review', 'Departments and categories', 'Currencies']);
-    assert.equal(await evaluate("[...document.querySelectorAll('.sidebar-link')].some(l => l.textContent.trim() === 'Exceptions')"), true);
-    assert.equal(await evaluate("[...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Return to Connected Data').length"), 1, 'one Return action, in the workspace bar');
+      ['Review status', 'Control outcomes', 'Evaluation coverage', 'Recent transactions', 'Departments and categories', 'Amounts by currency']);
+    assert.equal(await evaluate("!!document.querySelector('.area-recent .transactions-table')"), true);
+    assert.equal(await evaluate("[...document.querySelectorAll('.sidebar-link')].some(l => l.textContent.trim() === 'Needs Review')"), true);
+    assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Return to Connected Data')"), false);
     await viewports('uploaded-dashboard');
-    await viewports('uploaded-dashboard-lower', () => evaluate("document.querySelector('.area-rules').scrollIntoView({ block: 'start' })"));
-    // A fully processed, zero-exception upload with one category has no empty review/category cards.
+    // A fully processed, zero-exception upload with one category shows no empty category card.
     await evaluate("window.fixture.uploadedSummary = {counts:{transactions:1240,completed:1240,pending:0,blocked:0,other_unprocessed:0,combined_risk_scored:1240,combined_risk_unscored:0,failed_transactions:0,open_exceptions:0,in_review:0,closed_exceptions:0},rules:[],departments:[{category:null,transactions:1240,failed_transactions:0}],currencies:[]}");
-    await clickText('Refresh');
-    await waitFor("!document.querySelector('#uploaded-review') && !document.querySelector('#uploaded-departments')");
-    assert.match(await text(), /1,240/);
+    await clickText('Refresh dashboard');
+    await waitFor("document.body.innerText.includes('No records were flagged by the controls.') && !document.querySelector('#uploaded-departments')");
     assert.equal(await calls("c.path === '/dashboard/summary'"), connectedSummaryCalls);
     await viewports('uploaded-dashboard-quiet');
     await evaluate('window.fixture.uploadedSummary = null');
-    await clickText('Refresh');
-    await waitFor("document.querySelector('#uploaded-review') && document.querySelector('#uploaded-departments')");
+    await clickText('Refresh dashboard');
+    await waitFor("document.querySelector('#uploaded-departments')");
 
     await evaluate('scrollTo(0, 0)');
     await navigate('/transactions');
-    await waitFor("document.body.innerText.includes('ACME-1000')");
-    assert.match(await text(), /Uploaded data[\s\S]*Transactions[\s\S]*Risk[\s\S]*Rule Score[\s\S]*AI Score[\s\S]*Status/);
-    assert.equal(await evaluate("!!document.querySelector('.feed-review-toolbar')"), false, 'source is fixed by the workspace');
+    await waitFor("document.querySelector('h1')?.textContent === 'Transactions' && document.querySelector('.transactions-page .transactions-table')?.innerText.includes('ACME-1000')");
+    // The same Transactions table, columns and pagination as connected data.
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.transactions-table th')].map(th => th.textContent.trim())"), ['Transaction', 'Vendor', 'Amount', 'Rule status', 'Risk', 'Time', 'Open']);
+    assert.deepEqual(await evaluate("[!!document.querySelector('.pagination-bar'), !!document.querySelector('.source-indicator')]"), [true, true]);
+    assert.equal(await evaluate("!!document.querySelector('.feed-review-toolbar')"), false, 'source is fixed by Settings');
+    await evaluate("document.querySelector('.transactions-table tbody tr').click()");
+    await waitFor("document.querySelector('.feed-review-detail')?.innerText.includes('Accounting controls')");
     await viewports('uploaded-transactions');
     await navigate('/alerts');
-    await waitFor("document.querySelector('h1')?.textContent === 'Exceptions'");
-    await clickText('About exceptions');
-    assert.match(await text(), /Uploaded exceptions are separate from connected application alerts/i);
+    await waitFor("document.querySelector('h1')?.textContent === 'Needs Review' && document.querySelector('.alerts-table')");
+    assert.match(await evaluate("document.querySelector('.alerts-table').innerText"), /Severity[\s\S]*Transaction[\s\S]*Reason[\s\S]*ACME-1000/);
+    await viewports('uploaded-needs-review');
     await navigate('/reports');
     await waitFor("document.querySelector('#feed-summary-heading') && document.querySelector('[data-summary-count=transactions]')");
+    assert.equal(await evaluate("!!document.querySelector('.feed-summary .report-summary-metrics')"), true);
     await clickText('Download PDF');
     await waitFor("window.fixture.calls.some(c => c.method === 'FILE' && c.path === '/feed-review/summary/download' && c.query.format === 'pdf')");
     await viewports('uploaded-reports');
-    await navigate('/vendors');
-    await waitFor("document.querySelector('.workspace-context')?.textContent.includes('uses connected data')");
-    await clickText('Return to Connected Data');
+    await navigate('/settings');
+    await waitFor("[...document.querySelectorAll('#data-source button')].some(b => b.textContent.trim() === 'Use connected data')");
+    await clickText('Use connected data');
     await navigate('/');
-    await waitFor("document.body.innerText.includes('47,532') && !document.querySelector('.workspace-bar.is-uploaded')");
+    await waitFor("document.body.innerText.includes('47,532') && !document.querySelector('.source-indicator')");
     assert.equal(await evaluate("[...document.querySelectorAll('.sidebar-link')].some(l => l.textContent.trim() === 'Alerts')"), true);
     assert.equal(await calls("c.method === 'DELETE' && c.path.includes('feed')"), 0, 'switching never deletes uploaded evidence');
 
-    // FLOW E: AI lifecycle → live inference → complete live input with prominent timing.
+    // FLOW E: AI lifecycle; then Dashboard → live transaction → complete live input with prominent timing.
     await navigate('/ai-model');
     await waitFor("document.querySelector('.model-all-details')");
     assert.equal(await evaluate("document.querySelector('.model-all-details').open"),false);
@@ -182,7 +193,10 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
     await waitFor("document.querySelector('.model-pipeline li.is-live .model-stage-status').textContent === 'Running now'");
     assert.doesNotMatch(await text(), /Start training|Train now|Retrain/);
     await viewports('ai-model');
-    await clickText('Run a live transaction');
+    assert.doesNotMatch(await text(), /Run a live transaction/, 'the AI Model page has no live-transaction action');
+    await navigate('/');
+    await waitFor("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Run live transaction')");
+    await clickText('Run live transaction');
     await waitFor("document.querySelector('[role=dialog] .live-example')");
     await evaluate("document.querySelector('.live-example').click()");
     await waitFor("document.querySelector('.live-readiness.is-complete')");

@@ -56,7 +56,15 @@ export default function CompanyLearning() {
         <div><dt>Typical amount · median{profile.currencies.length > 1 ? ' · largest currency group' : ''}</dt><dd>{profile.currency ? `${profile.currency} ` : ''}{profile.typical.toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2})}</dd></div>
         <div><dt>Most frequent vendor</dt><dd className="company-vendor-name" title={profile.mostFrequent || undefined}>{profile.mostFrequent || 'Not provided'}</dd></div>
       </dl>
-      <section className="company-profile-chart" aria-label={profile.chart.title}><h3>{profile.chart.title}</h3><ol>{profile.chart.items.map(item=><li key={item.name}><span className="company-chart-name" title={item.name}>{item.name}</span><span className="company-chart-track" aria-hidden="true"><span style={{width:`${item.count/Math.max(...profile.chart.items.map(row=>row.count))*100}%`}} /></span><strong>{number(item.count)} <span className="sr-only">{profile.chart.unit}</span></strong></li>)}</ol></section>
+      <div className={`company-profile-charts count-${(profile.charts ?? [profile.chart]).length}`}>
+        {(profile.charts ?? [profile.chart]).map((chart) => {
+          const max = Math.max(...chart.items.map((row) => row.count));
+          return <section key={chart.key ?? chart.title} className="company-profile-chart" aria-label={chart.title}><h3>{chart.title}</h3><ol>{chart.items.map((item) => <li key={item.name}>
+            <span className="company-chart-name" title={item.name}>{item.name}</span>
+            <span className="company-chart-track" aria-hidden="true"><span style={{ width: `${max ? (item.count / max) * 100 : 0}%` }} /></span>
+            <strong>{number(item.count)} <span className="sr-only">{chart.unit}</span></strong></li>)}</ol></section>;
+        })}
+      </div>
       <details className="company-profile-details"><summary>Profile details</summary><dl className="model-facts"><div><dt>Amounts read</dt><dd>{number(profile.amountCount)}</dd></div><div><dt>Missing or invalid amounts</dt><dd>{number(profile.missingAmounts)}</dd></div><div><dt>Missing vendor</dt><dd>{number(profile.missingVendors)}</dd></div>{profile.sheet && <div><dt>Worksheet analyzed</dt><dd>{profile.sheet} · first of {profile.sheets}</dd></div>}</dl><p>Vendors are grouped without case differences. Typical amount is the median within one currency; currencies are never added together. Missing amounts are excluded from amount statistics. Excel uses saved cell values; formulas are not executed.</p><p>Columns: Amount → {profile.columns.amount}; Vendor → {profile.columns.vendor || 'not provided'}; Currency → {profile.columns.currency || 'not provided'}.</p><ul>{profile.chart.items.map(item=><li key={item.name}>{item.name}: {number(item.count)} transactions</li>)}</ul>{profile.currencies.map(group=><p key={group.currency}>{group.currency || 'Currency not provided'}: {number(group.count)} amounts · median {group.median.toLocaleString('en-US',{maximumFractionDigits:2})}</p>)}</details>
     </section>}
     <small className="company-demo-note">Demo profile only — production model remains unchanged.</small>

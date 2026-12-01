@@ -415,3 +415,111 @@
 .analytics-page .coverage-headline { display: flex; align-items: baseline; gap: 10px; }
 .analytics-page .dash-grid { gap: 16px; }
 @media (min-width: 1024px) { .analytics-page .dash-grid > .area-rules, .analytics-page .dash-grid > .area-coverage { grid-column: span 6; } }
+
+/* ---------------------------------------------------------------------------
+   Final EXPO Dashboard composition.
+   KPI section: four primary cards, then a compact secondary card row that
+   belongs to the same section (no floating text).
+   Grid: 12 columns with dense packing; spans adapt with :has() so optional
+   cards never leave holes. ------------------------------------------------ */
+.dashboard-compact .kpi-section { display: grid; gap: 12px; }
+.kpi-secondary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0; }
+.kpi-secondary.has-coverage { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); }
+.dashboard-compact .kpi-secondary { gap: 12px; }
+.kpi-mini { display: grid; align-content: center; gap: 6px; min-width: 0; padding: 12px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.kpi-secondary > .kpi-mini { display: grid; align-items: initial; }
+.kpi-mini dt { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); font: var(--text-caption); font-weight: 500; }
+.kpi-mini dt::before { content: ''; width: 6px; height: 6px; border-radius: 2px; background: var(--color-border-strong); }
+.kpi-mini.tone-low dt::before { background: var(--color-low-chart); }
+.kpi-mini.tone-medium dt::before { background: var(--color-medium-chart); }
+.kpi-mini.tone-high dt::before { background: var(--color-high-chart); }
+.kpi-mini dd { display: grid; gap: 6px; margin: 0; }
+.kpi-mini-value { display: inline-flex; align-items: baseline; gap: 6px; color: var(--color-text); font: 650 1.25rem/1.1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.kpi-mini-value small { color: var(--color-text-muted); font: var(--text-caption); font-weight: 500; }
+.kpi-mini .kpi-meter { height: 3px; margin: 0; }
+.kpi-meter.tone-medium > span { background: var(--color-medium-chart); }
+.kpi-meter.tone-neutral > span { background: var(--color-border-strong); }
+.kpi-coverage dd { grid-template-columns: auto minmax(80px, 1fr); align-items: center; column-gap: 14px; }
+.kpi-coverage-bar { display: flex; height: 8px; overflow: hidden; border-radius: var(--radius-pill); background: var(--color-surface-sunken); gap: 2px; }
+.kpi-coverage-bar > span { min-width: 3px; }
+.kpi-coverage-bar .is-full { background: var(--color-low-chart); }
+.kpi-coverage-bar .is-partial { background: var(--color-medium-chart); }
+.kpi-coverage-bar .is-none { background: var(--color-text-muted); }
+.kpi-coverage-counts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--color-text-secondary); font: var(--text-caption); }
+.kpi-coverage-counts > span { display: inline-flex; align-items: center; gap: 5px; }
+.kpi-coverage-counts i { width: 7px; height: 7px; border-radius: 2px; background: var(--color-text-muted); }
+.kpi-coverage-counts .is-full i { background: var(--color-low-chart); }
+.kpi-coverage-counts .is-partial i { background: var(--color-medium-chart); }
+.kpi-coverage-counts b { color: var(--color-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Risk by transaction size. */
+.amount-bands { display: grid; gap: 14px; }
+.amount-bands-lead { margin: 0; color: var(--color-text-secondary); font: var(--text-body); }
+.amount-bands-lead strong { color: var(--color-text); font: 650 1.375rem/1 var(--font-sans); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.amount-bands-lead b { color: var(--color-text); font-weight: 600; }
+.amount-band-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.amount-band-list li { display: grid; grid-template-columns: 92px minmax(0, 1fr) 96px; align-items: center; gap: 12px; }
+.amount-band-label { color: var(--color-text-secondary); font: var(--text-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amount-band-track { display: block; height: 14px; border-radius: 4px; background: var(--color-surface-sunken); overflow: hidden; }
+.amount-band-bar { display: flex; height: 100%; gap: 1px; border-radius: 4px; overflow: hidden; transform-origin: left; animation: dash-grow 700ms cubic-bezier(0.2, 0, 0, 1); }
+.amount-band-bar > span { min-width: 2px; }
+.amount-band-bar .is-low, .amount-band-legend .is-low span { background: var(--color-low-chart); }
+.amount-band-bar .is-medium, .amount-band-legend .is-medium span { background: var(--color-medium-chart); }
+.amount-band-bar .is-high, .amount-band-legend .is-high span { background: var(--color-high-chart); }
+.amount-band-bar .is-unscored { background: var(--color-border-strong); }
+.amount-band-count { display: grid; justify-items: end; color: var(--color-text); font: 600 0.875rem/1.2 var(--font-sans); font-variant-numeric: tabular-nums; }
+.amount-band-count small { color: var(--color-text-muted); font: var(--text-caption); font-weight: 400; white-space: nowrap; }
+.amount-band-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; color: var(--color-text-secondary); font: var(--text-caption); }
+.amount-band-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.amount-band-legend span { width: 10px; height: 10px; border-radius: 3px; }
+
+.dashboard-compact .dash-grid { grid-auto-flow: row dense; }
+@media (min-width: 768px) {
+  .dashboard-compact .dash-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .dashboard-compact .dash-grid > * { grid-column: span 6; }
+  .dashboard-compact .dash-grid > .area-bands, .dashboard-compact .dash-grid > .area-recent, .dashboard-compact .dash-grid > .area-trend,
+  .dashboard-compact .dash-grid > .area-analytics-error { grid-column: 1 / -1; }
+  .dashboard-compact .dash-grid > .dash-card:nth-last-child(2):nth-child(odd) { grid-column: span 6; }
+  .dashboard-compact .dash-grid:not(:has(.area-categories)) > .area-activity:last-child { grid-column: 1 / -1; }
+}
+@media (min-width: 1200px) {
+  .dashboard-compact .dash-grid > .area-dist { grid-column: span 4; }
+  .dashboard-compact .dash-grid > .area-bands { grid-column: span 8; }
+  .dashboard-compact .dash-grid > .area-attention { grid-column: span 4; }
+  .dashboard-compact .dash-grid > .area-recent { grid-column: span 8; }
+  .dashboard-compact .dash-grid > .area-trend { grid-column: span 8; }
+  .dashboard-compact .dash-grid > .area-activity, .dashboard-compact .dash-grid > .area-categories { grid-column: span 4; }
+  /* Without the band chart, distribution and attention share the first row. */
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .area-dist,
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .area-attention { grid-column: span 6; }
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .area-recent { grid-column: 1 / -1; }
+  .dashboard-compact .dash-grid:not(:has(.area-trend)):not(:has(.area-categories)) > .area-activity { grid-column: 1 / -1; }
+  .dashboard-compact .dash-grid:not(:has(.area-trend)):has(.area-categories) > .area-activity,
+  .dashboard-compact .dash-grid:not(:has(.area-trend)):has(.area-categories) > .area-categories { grid-column: span 6; }
+  .dashboard-compact .dash-grid:has(.area-trend):not(:has(.area-activity)):not(:has(.area-categories)) > .area-trend { grid-column: 1 / -1; }
+  /* Auditor: distribution, attention and shortcuts on one row, recent below. */
+  .dashboard-compact .dash-grid.is-assigned > .area-dist, .dashboard-compact .dash-grid.is-assigned > .area-attention,
+  .dashboard-compact .dash-grid.is-assigned > .area-work { grid-column: span 4; }
+  .dashboard-compact .dash-grid.is-assigned > .area-recent { grid-column: 1 / -1; }
+  .dashboard-compact .dash-grid.is-assigned:not(:has(.area-work)) > .area-dist,
+  .dashboard-compact .dash-grid.is-assigned:not(:has(.area-work)) > .area-attention { grid-column: span 6; }
+}
+@media (max-width: 1100px) { .kpi-secondary.has-coverage { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpi-secondary.has-coverage > .kpi-coverage { grid-column: 1 / -1; } }
+@media (max-width: 767px) {
+  .kpi-secondary, .kpi-secondary.has-coverage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-secondary > .kpi-mini:nth-child(3):not(.kpi-coverage) { grid-column: 1 / -1; }
+  .amount-band-list li { grid-template-columns: 76px minmax(0, 1fr) 72px; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .amount-band-bar, .kpi-mini .kpi-meter > span { animation: none; } }
+/* Layout fixes from browser QA. */
+.kpi-secondary .kpi-mini-value { color: var(--color-text); font: 650 1.25rem/1.1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.kpi-secondary .kpi-mini-value small { color: var(--color-text-muted); font: var(--text-caption); font-weight: 500; }
+.kpi-secondary .kpi-coverage-counts span { color: var(--color-text-secondary); font: var(--text-caption); }
+.dashboard-compact .area-dist .dash-card-body, .dashboard-compact .area-activity .dash-card-body { display: grid; align-content: center; }
+.dashboard-compact .area-activity .activity { height: 100%; align-content: space-between; }
+@media (min-width: 1200px) {
+  .dashboard-compact .dash-grid:has(.area-trend):has(.area-activity):has(.area-categories) > .area-trend { grid-column: span 6; }
+  .dashboard-compact .dash-grid:has(.area-trend):has(.area-activity):has(.area-categories) > .area-activity,
+  .dashboard-compact .dash-grid:has(.area-trend):has(.area-activity):has(.area-categories) > .area-categories { grid-column: span 3; }
+  .dashboard-compact .dash-grid:has(.area-trend):not(:has(.area-activity)):has(.area-categories) > .area-categories { grid-column: span 4; }
+}

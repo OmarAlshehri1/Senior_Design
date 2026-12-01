@@ -9,7 +9,7 @@ export const UPLOADED_PAGES = Object.freeze({
   '/': 'Dashboard',
   '/dashboard': 'Dashboard',
   '/transactions': 'Transactions',
-  '/alerts': 'Exceptions',
+  '/alerts': 'Needs Review',
   '/reports': 'Reports',
 });
 
@@ -53,11 +53,18 @@ export function uploadedPageFor(pathname) {
   return Object.hasOwn(UPLOADED_PAGES, path) ? UPLOADED_PAGES[path] : null;
 }
 
+// Uploaded exceptions are presented through the same review experience as
+// alerts, but keep their own name: they are not application alerts.
 export function navigationLabel(link, workspace) {
-  return isUploaded(workspace) && link.to === '/alerts' ? 'Exceptions' : link.label;
+  return isUploaded(workspace) && link.to === '/alerts' ? 'Needs Review' : link.label;
 }
 
 export function sourceLabel(source) {
   if (!source) return 'Uploaded data';
   return `${source.label || source.filename || source.name || source.id}${source.active === false ? ' (inactive)' : ''}`;
+}
+
+// Short label for the compact source indicator and Settings.
+export function activeSourceLabel(workspace, source) {
+  return isUploaded(workspace) ? sourceLabel(source ?? { id: workspace.sourceId }) : 'Connected system';
 }

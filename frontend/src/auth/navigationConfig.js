@@ -11,12 +11,12 @@ export const NAVIGATION_GROUPS = Object.freeze([
       Object.freeze({ to: APPLICATION_ROUTES.VENDORS, label: 'Vendors', icon: 'vendors', permission: getRoutePermission(APPLICATION_ROUTES.VENDORS) }),
     ]),
   }),
-  // Uploaded company data is a separate population from application transactions.
+  // One entry for company files. Once processed, an uploaded file is chosen in
+  // Settings → Data Source and presented through the same pages as connected data.
   Object.freeze({
     label: 'Company data',
     links: Object.freeze([
-      Object.freeze({ to: APPLICATION_ROUTES.COMPANY_IMPORTS, label: 'Import', icon: 'imports', permission: getRoutePermission(APPLICATION_ROUTES.COMPANY_IMPORTS) }),
-      Object.freeze({ to: APPLICATION_ROUTES.FEED_REVIEW, label: 'Uploaded Transactions', icon: 'feed-review', permission: getRoutePermission(APPLICATION_ROUTES.FEED_REVIEW) }),
+      Object.freeze({ to: APPLICATION_ROUTES.COMPANY_IMPORTS, label: 'Import Transactions', icon: 'imports', permission: getRoutePermission(APPLICATION_ROUTES.COMPANY_IMPORTS) }),
     ]),
   }),
   Object.freeze({
@@ -24,7 +24,6 @@ export const NAVIGATION_GROUPS = Object.freeze([
     links: Object.freeze([
       Object.freeze({ to: APPLICATION_ROUTES.AUDIT_RULES, label: 'Audit Rules', icon: 'audit-rules', permission: getRoutePermission(APPLICATION_ROUTES.AUDIT_RULES) }),
       Object.freeze({ to: APPLICATION_ROUTES.AI_MODEL, label: 'AI Model', icon: 'ai-model', permission: getRoutePermission(APPLICATION_ROUTES.AI_MODEL) }),
-      Object.freeze({ to: APPLICATION_ROUTES.ANALYTICS, label: 'Analytics', icon: 'analytics', permission: getRoutePermission(APPLICATION_ROUTES.ANALYTICS) }),
       Object.freeze({ to: APPLICATION_ROUTES.REPORTS, label: 'Reports', icon: 'reports', permission: getRoutePermission(APPLICATION_ROUTES.REPORTS) }),
     ]),
   }),

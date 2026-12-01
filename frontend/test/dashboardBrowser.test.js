@@ -30,14 +30,17 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     assert.equal(await kpi('Evaluated'), '12,410');
     assert.equal(await kpi('High risk'), '532');
     assert.equal(await kpi('Active alerts'), '46');
-    assert.match(await text(), /Dataset Payments/);
+    assert.doesNotMatch(await text(), /Dataset Payments|simulation-enriched|Calculated \d/, 'no technical dataset copy on the EXPO Dashboard');
     assert.match(await text(), /18 high · 28 medium/);
     assert.equal(await evaluate("!!document.querySelector('.dash-insights')"), false);
     assert.equal(await evaluate("document.querySelectorAll('.dash-card-heading p').length"), 0);
     await pause(300);
     assert.equal(await calls('/analytics'), 1, 'no duplicate analytics request');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h => h.textContent)"),
-      ['Risk distribution', 'Needs attention', 'Control violations', 'Evaluation coverage', 'Risk trend', 'Audit outcomes', 'Top categories', 'Recent transactions']);
+      ['Risk distribution', 'Risk by transaction size', 'Needs attention', 'Recent transactions', 'Risk trend', 'Audit outcomes', 'Top categories']);
+    // Secondary metrics and coverage live inside the KPI section, not as floating text or a large card.
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.kpi-section .kpi-secondary .kpi-mini dt')].map(n => n.textContent)"),
+      ['Medium risk', 'Low risk', 'Average risk score', 'Evaluation coverage']);
 
     // Trend: runs are separate lines, the isolated day is a dot, nothing bridges gaps.
     assert.equal(await evaluate("document.querySelectorAll('.trend-line').length"), 2);
@@ -55,12 +58,12 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
     await waitFor("document.querySelector('.chart-tooltip')");
 
-    // Rule ranking, coverage and attention come from returned values.
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.rule-row .rule-name')].map(n => n.textContent)"),
-      ['Approval Limits', 'Duplicate Payments', 'Ghost Vendors', 'Segregation of Duties', 'Invoice Splitting']);
-    await evaluate("document.querySelector('.rule-row').click()");
-    await waitFor("document.querySelector('.rule-detail')?.innerText.includes('Recorded on')");
-    assert.match(await evaluate("document.querySelector('.coverage').innerText"), /Not evaluated[\s\S]*234/);
+    // Risk by size, coverage and attention come from returned values.
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.amount-band-label')].map(n => n.textContent)"),
+      ['Under $1K', '$1K–5K', '$5K–10K', '$10K–50K', '$50K–100K', '$100K+']);
+    assert.match(await evaluate("document.querySelector('.amount-bands-lead').innerText"), /\$100K\+/);
+    assert.match(await evaluate("document.querySelector('.amount-bands').innerText"), /2 payments in other currencies not shown/);
+    assert.match(await evaluate("document.querySelector('.kpi-coverage').innerText"), /None\s*234/);
     assert.match(await evaluate("document.querySelector('.attention').innerText"), /46[\s\S]*High risk\s*18[\s\S]*Medium risk\s*28/);
 
     // Period switching: a late 7-day response never replaces the newer 90-day selection.
@@ -75,7 +78,6 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await pause(400);
     assert.match(await evaluate("document.querySelector('.dash-facts').innerText"), /of 90/);
     assert.equal(await evaluate("document.querySelector('.dash-period [aria-checked=true]').textContent"), '90 Days');
-    assert.match(await evaluate("document.querySelector('#rule-violations-heading').closest('.dash-card').innerText"), /last 90 days/);
     assert.equal(await kpi('Transactions'), '12,480', 'period changes leave other sections untouched');
 
     // Background refresh keeps authoritative values visible.
@@ -89,6 +91,11 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     // Live transaction: the real POST is followed by an authoritative refresh.
     await clickText('Run live transaction');
     await waitFor("document.querySelector('[role=dialog] input[name=id]')");
+    assert.equal(await evaluate("document.querySelector('[role=dialog] button[type=submit]').disabled"), true, 'an incomplete transaction cannot be submitted');
+    assert.match(await evaluate("document.querySelector('.live-readiness').innerText"), /Vendor or vendor ID is required/);
+    await evaluate("[...document.querySelectorAll('.live-example')].find(b => b.textContent.includes('Routine payment')).click()");
+    await waitFor("!document.querySelector('[role=dialog] button[type=submit]').disabled");
+    assert.equal(await evaluate("document.querySelector('[role=dialog] input[name=currency]').value"), 'USD', 'form follows the model currency');
     const before = await calls('/dashboard/summary');
     await clickText('Process transaction');
     await waitFor("document.querySelector('.live-result')");
@@ -122,7 +129,7 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await settle();
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.trend-line')).animationName"), 'none');
-    assert.equal(await evaluate("getComputedStyle(document.querySelector('.rule-bar > span')).animationName"), 'none');
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.amount-band-bar')).animationName"), 'none');
     await cdp('Emulation.setEmulatedMedia', { features: [] });
 
     // A failed analytics request is local; the core Dashboard stays available.
@@ -139,10 +146,9 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await cdp('Page.navigate', { url: `${origin}/?quiet=1` });
     await waitFor(ready);
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h=>h.textContent)"),
-      ['Risk distribution', 'Needs attention', 'Control violations', 'Evaluation coverage', 'Recent transactions']);
+      ['Risk distribution', 'Risk by transaction size', 'Needs attention', 'Recent transactions']);
     assert.equal(await evaluate("document.querySelectorAll('.dash-period,.area-trend,.area-activity,.area-categories,.dash-insights').length"), 0);
-    assert.match(await text(), /No control violations/);
-    assert.match(await text(), /Fully evaluated[\s\S]*Partial[\s\S]*Not evaluated/);
+    assert.match(await text(), /Evaluation coverage[\s\S]*Full[\s\S]*Partial[\s\S]*None/);
     assert.doesNotMatch(await text(), /No risk observations|Category breakdowns|No cases were closed|Where risk sits/);
     for (const width of [1920,1440,1024,768,430,390]) {
       await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
@@ -169,7 +175,8 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     assert.match(auditor, /Assigned transactions/);
     assert.match(auditor, /Your work/);
     assert.match(auditor, /2\s*active alerts in your queue/);
-    assert.doesNotMatch(auditor, /Run live transaction|Risk trend|Control violations|Evaluation coverage|Audit outcomes|Dataset Payments/);
+    assert.doesNotMatch(auditor, /Run live transaction|Risk trend|Risk by transaction size|Evaluation coverage|Audit outcomes|Dataset Payments/);
+    assert.equal(await calls('/dashboard/amount-bands'), 0, 'Auditor never requests organization bands');
     assert.equal(await evaluate("!!document.querySelector('.area-categories')"), false, 'single-category card is omitted');
     for (const width of [1440, 768, 390]) {
       await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });

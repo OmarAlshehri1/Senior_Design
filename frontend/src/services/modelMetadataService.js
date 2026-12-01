@@ -10,6 +10,8 @@ export function createModelMetadataService(client = apiClient) {
         version: safeText(data?.model_version),
         status: safeText(data?.model_status),
         interpretation: safeText(data?.ai_score_interpretation),
+        // The currency the active model scores (the Payments model is USD-only).
+        currency: typeof data?.currency === 'string' && /^[A-Z]{3}$/.test(data.currency) ? data.currency : null,
       };
     },
   });

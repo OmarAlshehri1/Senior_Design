@@ -6,8 +6,10 @@ export function caseReference(value) {
 }
 
 // Generated payment IDs (PAY- + hex digest) display as TR- + the first eight hex
-// characters. Deterministic; the stored ID stays the key everywhere else.
-const GENERATED_TRANSACTION_ID = /^PAY-([0-9a-f]{16,})$/i;
+// characters. Live and EXPO synthetic IDs (EXPO-YYYYMMDD-<hex>, EXPO-SYN-<hex>)
+// keep their provenance in the stored ID but present with the same convention.
+// Deterministic; the stored ID stays the key everywhere else.
+const GENERATED_TRANSACTION_ID = /^(?:PAY|EXPO-\d{8}|EXPO-SYN)-([0-9a-f]{16,})$/i;
 
 export function transactionReference(value) {
   if (typeof value !== 'string' || !value) return '—';

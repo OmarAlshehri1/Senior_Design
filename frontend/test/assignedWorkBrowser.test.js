@@ -104,7 +104,9 @@ test('local browser: assigned work, identity cache isolation, detail revocation,
     await click('Refresh transactions');
     await waitFor("document.body.innerText.includes('ASSIGNED_auditor-a')");
     await evaluate("window.fixture.holdLists=true;window.fixture.emit()");
-    await waitFor("document.body.innerText.includes('Loading transactions')");
+    // A live refresh keeps the current rows visible (stale-while-revalidate) with a refresh indicator.
+    await waitFor("document.querySelector('.transactions-page .panel-refresh-bar')");
+    assert.match(await text(),/ASSIGNED_auditor-a/);
     await evaluate("window.fixture.change('AUDITOR','auditor-b');window.fixture.holdLists=false;window.fixture.holds.splice(0).forEach(release=>release())");
     await waitFor("document.body.innerText.includes('ASSIGNED_auditor-b')");
     assert.doesNotMatch(await text(),/ASSIGNED_auditor-a|ADMIN_PRIVATE_MARKER/);
@@ -128,7 +130,8 @@ test('local browser: assigned work, identity cache isolation, detail revocation,
       await evaluate(`window.fixture.change(${JSON.stringify(role)},${JSON.stringify(role)})`);
       await navigate('/analytics');
       await waitFor("document.body.innerText.includes('Audit Coverage & Risk Trends')");
-      assert.equal(await evaluate("!!document.querySelector('a[href=\"/analytics\"]')"),true);
+      // The route stays available to managers, but Analytics is no longer a primary navigation item.
+      assert.equal(await evaluate("!!document.querySelector('a[href=\"/analytics\"]')"),false);
     }
     // Even a manager's backend 403 discards analytics and presents access denied.
     await navigate('/');await waitFor("document.body.innerText.includes('Dashboard')");

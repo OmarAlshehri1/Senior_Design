@@ -24,6 +24,25 @@ def score_transaction(model, transaction, legacy_features):
     return model.score([legacy_features])[0]
 
 
+def unscored_reason(model, transaction, ai_score):
+    """Why the AI score is missing, stated from the model's own eligibility rules.
+
+    Descriptive only: it never changes a score. The Payments model scores
+    positive USD amounts with a valid timestamp (see PaymentsPrimaryModel).
+    """
+    if ai_score is not None:
+        return None
+    if isinstance(model, PaymentsPrimaryModel):
+        if transaction.get('currency') != 'USD':
+            return 'MODEL_CURRENCY_NOT_SUPPORTED'
+        amount = transaction.get('amount')
+        if amount is None or not isinstance(amount, (int, float)) or amount <= 0:
+            return 'AMOUNT_NOT_SCOREABLE'
+        if not transaction.get('timestamp'):
+            return 'TIMESTAMP_REQUIRED'
+    return 'AI_SCORE_UNAVAILABLE'
+
+
 def enabled():
     return os.getenv('PAYMENTS_PRIMARY_ENABLED', 'false').lower() == 'true'
 

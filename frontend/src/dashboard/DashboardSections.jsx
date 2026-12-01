@@ -57,7 +57,7 @@ export function InsightsStrip({ insights }) {
   </section>;
 }
 
-export function RiskDistribution({ riskCounts, riskOverview, summary, assigned }) {
+export function RiskDistribution({ riskCounts, riskOverview, summary, assigned, showAverage = true }) {
   const total = riskCounts.low + riskCounts.medium + riskCounts.high;
   if (total === 0) return <DashboardEmpty title={assigned ? 'No evaluated assigned transactions yet.' : 'No evaluated transactions yet.'}>
     Risk levels appear once transactions are evaluated.</DashboardEmpty>;
@@ -65,12 +65,40 @@ export function RiskDistribution({ riskCounts, riskOverview, summary, assigned }
   const precise = Object.fromEntries(['low', 'medium', 'high'].map((level) => [level, Math.round((riskCounts[level] / total) * 1000) / 10]));
   return <div className="dash-distribution">
     <DonutChart counts={riskCounts} percentages={precise ?? riskOverview} total={total} />
-    {summary && summary.transactionsEvaluated > 0 && <div className="dash-average">
+    {showAverage && summary && summary.transactionsEvaluated > 0 && <div className="dash-average">
       <span>Average risk score</span>
       <strong>{formatScore(summary.averageRiskScore)}<small>/100</small></strong>
       <span className="dash-average-scale" aria-hidden="true"><span style={{ left: `${Math.min(100, Math.max(0, summary.averageRiskScore))}%` }} /></span>
       <span className="dash-average-legend" aria-hidden="true"><span>Low</span><span>Medium 50</span><span>High 75</span></span>
     </div>}
+  </div>;
+}
+
+// Risk by transaction size: one horizontal bar per amount band, sized by count
+// and split into Low / Medium / High from the saved risk levels.
+export function AmountBands({ model }) {
+  if (!model || model.total === 0) return <DashboardEmpty title="No evaluated amounts yet." />;
+  const levels = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
+  return <div className="amount-bands">
+    <p className="amount-bands-lead">{model.top
+      ? <><strong>{formatPercent(model.topShare)}</strong> of medium and high-risk payments are <b>{model.top.label}</b></>
+      : <><strong>{formatCount(model.total)}</strong> payments, none medium or high risk</>}</p>
+    <ol className="amount-band-list">{model.items.map((item) => {
+      const parts = levels.map(([key]) => [key, item[key]]).filter(([, value]) => value > 0);
+      return <li key={item.key}>
+        <span className="amount-band-label">{item.label}</span>
+        <span className="amount-band-track" role="img"
+          aria-label={`${item.label}: ${formatCount(item.transactions)} payments; ${levels.map(([key, name]) => `${name} ${formatCount(item[key])}`).join(', ')}${item.unscored ? `, not scored ${formatCount(item.unscored)}` : ''}`}>
+          <span className="amount-band-bar" style={{ width: `${model.max ? Math.max(item.transactions ? 2 : 0, (item.transactions / model.max) * 100) : 0}%` }}>
+            {parts.map(([key, value]) => <span key={key} className={`is-${key}`} style={{ flexGrow: value }} />)}
+            {item.unscored > 0 && <span className="is-unscored" style={{ flexGrow: item.unscored }} />}
+          </span>
+        </span>
+        <span className="amount-band-count">{formatCount(item.transactions)}<small>{item.medium + item.high > 0 ? `${formatCount(item.medium + item.high)} elevated` : item.amountLabel}</small></span>
+      </li>;
+    })}</ol>
+    <ul className="amount-band-legend" aria-hidden="true">{levels.map(([key, name]) => <li key={key} className={`is-${key}`}><span />{name}</li>)}</ul>
+    {model.excluded > 0 && <p className="dash-note">{formatCount(model.excluded)} {model.excluded === 1 ? 'payment' : 'payments'} in other currencies not shown; currencies are never combined.</p>}
   </div>;
 }
 

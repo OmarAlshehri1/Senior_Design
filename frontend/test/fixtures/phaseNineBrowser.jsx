@@ -60,6 +60,8 @@ apiClient.get = async (path, options = {}) => {
   if (path.endsWith('/capabilities')) return { enabled: false };
   if (path === '/notifications') { const items = f.notifications[f.who].map((n) => ({ ...n })); return { items, total: items.length, unread_count: items.filter((n) => n.readAt === null).length, page: 1, page_size: 100 }; }
   if (path === '/system/dataset') return { model_version: '1.0.0', model_status: 'READY', ai_score_interpretation: 'Retail percentile rank' };
+  if (path === '/settings') return { organization_name: 'Retail Store Operations' };
+  if (path === '/dashboard/amount-bands') return { currency: 'USD', excluded_other_currency: 0, bands: [{ lower: 0, upper: 1000, transactions: 30, total_amount: 12000, low: 28, medium: 2, high: 0, unscored: 0 }, { lower: 1000, upper: null, transactions: 12, total_amount: 90000, low: 6, medium: 4, high: 2, unscored: 0 }] };
   if (path === '/dashboard/summary') return role === 'AUDITOR' ? { total_transactions: auditorRows(f.who).length, transactions_evaluated: auditorRows(f.who).length, high_risk_transactions: 1, medium_risk_transactions: 0, low_risk_transactions: 0, average_risk_score: 40, active_alerts: 1 }
     : { total_transactions: 47532, transactions_evaluated: 47531, high_risk_transactions: 532, medium_risk_transactions: 1874, low_risk_transactions: 45125, average_risk_score: 31.47, active_alerts: 46, generated_at: '2026-11-30T09:45:00Z', dataset: { id: 1, label: 'Payments', currency: 'SAR' } };
   if (path === '/dashboard/categories') return { items: categories.map((category) => ({ category, transactions: 10, high_risk_transactions: 1 })), total_transactions: 40, scope: role === 'AUDITOR' ? 'ASSIGNED' : 'ORGANIZATION' };
@@ -70,6 +72,7 @@ apiClient.get = async (path, options = {}) => {
   if (path === '/transactions') { const rows = role === 'AUDITOR' ? auditorRows(f.who) : transactions; return { items: rows.slice(0, q.page_size ?? 10), total: rows.length, page: 1, page_size: q.page_size ?? 10 }; }
   if (path === '/feed-review/sources') return { items: [{ id: SOURCE, active: true }] };
   if (path === '/feed-review/summary') return role === 'AUDITOR' ? fail(403, 'FORBIDDEN') : (f.uploadedSummary ?? summary);
+  if (path.startsWith('/feed-review/transactions/')) return { ...feedRow(0), invoice_number: 'ACME-INV-1000', coverage: { evaluated: 5, total: 5 } };
   if (path === '/feed-review/transactions') return { items: [0, 1, 2].map(feedRow), total: 1240, page: 1, page_size: 25 };
   if (path === '/feed-review/exceptions') return { items: [0].map((i) => ({ ...feedRow(i), review: { status: 'OPEN', version: 0 }, rules: [] })), total: 127, page: 1, page_size: 25 };
   if (path === '/feed-review/exception-teams') return { items: [] };

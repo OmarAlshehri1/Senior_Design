@@ -13,19 +13,18 @@ import { PageHeader } from '../components/ui/Layout.jsx';
 import { EmptyState } from '../components/RequestStateView.jsx';
 import LiveTransactionDialog from '../components/LiveTransactionDialog.jsx';
 import LiveStatusChip from '../components/LiveStatus.jsx';
-import DateTime from '../components/DateTime.jsx';
 import { canRunLiveTransaction } from '../services/liveTransaction.js';
 import { ArrowRightIcon, RefreshIcon, SparkIcon, XIcon } from '../components/icons.jsx';
 import useArrivalHighlight from '../hooks/useArrivalHighlight.js';
 import useAuthoritativeResource from '../dashboard/useAuthoritativeResource.js';
 import {
-  attentionModel, auditActivityModel, categoryInsightModel, coverageModel,
-  periodLabel, riskTrendModel, ruleViolationRanking,
+  amountBandModel, attentionModel, auditActivityModel, categoryInsightModel, coverageModel, riskTrendModel,
 } from '../dashboard/dashboardModels.js';
 import {
-  AttentionPanel, AuditActivity, CategoryInsights, Coverage, DashboardCard, PeriodControl,
-  RefreshNotice, RiskDistribution, RiskTrend, RuleViolations, SectionError, SectionSkeleton, TrendSummary, WorkShortcuts,
+  AmountBands, AttentionPanel, AuditActivity, CategoryInsights, DashboardCard, PeriodControl,
+  RefreshNotice, RiskDistribution, RiskTrend, SectionError, SectionSkeleton, TrendSummary, WorkShortcuts,
 } from '../dashboard/DashboardSections.jsx';
+import SourceIndicator from '../workspace/SourceIndicator.jsx';
 import '../dashboard/dashboard.css';
 
 // Detailed analytics are served only to these roles; the Auditor never requests them.
@@ -64,23 +63,27 @@ export default function Dashboard() {
   // Every section reloads on the shared, coalesced application refresh and
   // keeps its last authoritative data visible while it does.
   const summary = useAuthoritativeResource(({ signal }) => dashboardService.getSummary({ signal }),
-    { refreshKey: dataRevision, errorMessage: 'The audit overview could not be loaded.' });
+    { refreshKey: dataRevision, errorMessage: 'The audit overview could not be loaded.', cacheKey: 'dashboard.summary' });
   const categories = useAuthoritativeResource(({ signal }) => dashboardService.getCategories({ signal }),
-    { refreshKey: dataRevision, errorMessage: 'Category totals could not be loaded.' });
+    { refreshKey: dataRevision, errorMessage: 'Category totals could not be loaded.', cacheKey: 'dashboard.categories' });
   const alertCounts = useAuthoritativeResource(({ signal }) => alertsService.getFilterOptions({ signal }),
-    { refreshKey: dataRevision, errorMessage: 'Alert counts could not be loaded.' });
+    { refreshKey: dataRevision, errorMessage: 'Alert counts could not be loaded.', cacheKey: 'dashboard.alert-counts' });
   const analytics = useAuthoritativeResource(({ signal }) => analyticsService.getOverview(period, { signal }),
-    { requestKey: period, refreshKey: dataRevision, enabled: analyticsAllowed, errorMessage: 'Risk analytics could not be loaded.' });
+    { requestKey: period, refreshKey: dataRevision, enabled: analyticsAllowed, errorMessage: 'Risk analytics could not be loaded.', cacheKey: 'dashboard.analytics' });
+  // Organization-wide view of risk by payment size (Admin/Supervisor only).
+  // When the endpoint is not available the card is simply not shown.
+  const bands = useAuthoritativeResource(({ signal }) => dashboardService.getAmountBands({ signal }),
+    { refreshKey: dataRevision, enabled: analyticsAllowed, errorMessage: 'Risk by transaction size could not be loaded.', cacheKey: 'dashboard.bands' });
   const recent = useAuthoritativeResource(({ signal }) => transactionsService.list({ signal, query: {
     page: 1, page_size: 6, sort_by: 'newest', ...dashboardCategoryFilter(category),
-  } }), { requestKey: category, refreshKey: dataRevision, errorMessage: 'Recent transactions could not be loaded.' });
+  } }), { requestKey: category, refreshKey: dataRevision, errorMessage: 'Recent transactions could not be loaded.', cacheKey: 'dashboard.recent' });
 
   const summaryData = summary.data?.summary ?? null;
   const riskCounts = summary.data?.riskCounts ?? null;
   const attention = attentionModel({ alertCounts: alertCounts.data, summary: summaryData });
   const shownPeriod = analytics.dataKey ?? period;
   const trend = useMemo(() => (analytics.data ? riskTrendModel(analytics.data) : null), [analytics.data]);
-  const ranking = useMemo(() => (analytics.data ? ruleViolationRanking(analytics.data) : null), [analytics.data]);
+  const bandModel = useMemo(() => (bands.data ? amountBandModel(bands.data) : null), [bands.data]);
   const activity = useMemo(() => (analytics.data ? auditActivityModel(analytics.data) : null), [analytics.data]);
   const coverage = useMemo(() => (analytics.data ? coverageModel(analytics.data.coverage) : null), [analytics.data]);
   const categoryModel = useMemo(() => (categories.data ? categoryInsightModel(categories.data) : null), [categories.data]);
@@ -99,20 +102,17 @@ export default function Dashboard() {
         <SparkIcon width={15} height={15} aria-hidden="true" />Run live transaction
       </button>}
     </>}>
-    {summaryData && <p className="dash-context">
-      {summaryData.dataset && <span>Dataset <strong>{summaryData.dataset.label}</strong></span>}
-      {summaryData.generatedAt && <span>Calculated <DateTime value={summaryData.generatedAt} timeOnly showZone /></span>}
-    </p>}
+    <SourceIndicator />
   </PageHeader>;
 
   const kpis = summary.data === null && summary.status === 'error'
     ? <div className="dash-card"><SectionError title="Audit overview unavailable" error={summary.error} onRetry={summary.retry} /></div>
-    : <SummaryCards assigned={assigned} summary={summaryData} riskCounts={riskCounts} attention={attention} loading={summary.data === null} />;
+    : <SummaryCards assigned={assigned} summary={summaryData} riskCounts={riskCounts} attention={attention} loading={summary.data === null} coverage={coverage} />;
 
   const distribution = <DashboardCard id="risk-distribution-heading" className="area-dist" title="Risk distribution" refreshing={summary.refreshing}
 >
     <Section resource={summary} title="Risk distribution">
-      {(data) => <RiskDistribution riskCounts={data.riskCounts} riskOverview={data.riskOverview} summary={data.summary} assigned={assigned} />}
+      {(data) => <RiskDistribution riskCounts={data.riskCounts} riskOverview={data.riskOverview} summary={data.summary} assigned={assigned} showAverage={false} />}
     </Section>
   </DashboardCard>;
 
@@ -156,38 +156,30 @@ export default function Dashboard() {
       {kpis}
       <div className={`dash-grid is-compact${assigned ? ' is-assigned' : ''}`}>
         {distribution}
+        {!assigned && bandModel && <DashboardCard id="amount-bands-heading" className="area-bands" title="Risk by transaction size" refreshing={bands.refreshing}
+          actions={hasPermission(effectiveRole, PERMISSIONS.VIEW_AUDIT_RULES) ? <ViewLink to="/audit-rules">Control details</ViewLink> : null}>
+          <AmountBands model={bandModel} />
+          <RefreshNotice error={bands.refreshError} onRetry={bands.retry} />
+        </DashboardCard>}
         {attentionCard}
-        {!assigned && (analytics.data === null && analytics.status === 'error' ? <DashboardCard id="risk-analytics-heading" className="area-analytics-error" title="Risk analytics">
+        {recentCard}
+        {!assigned && analytics.data === null && analytics.status === 'error' && <DashboardCard id="risk-analytics-heading" className="area-analytics-error" title="Risk analytics">
           <SectionError title="Risk analytics unavailable" error={analytics.error} onRetry={analytics.retry} />
-        </DashboardCard> : <>
-          <DashboardCard id="rule-violations-heading" className={`area-rules${analyticsStale}`} title="Control violations" refreshing={analytics.refreshing}
-            actions={hasPermission(effectiveRole, PERMISSIONS.VIEW_AUDIT_RULES) ? <ViewLink to="/audit-rules">Audit rules</ViewLink> : null}>
-            <Section resource={analytics} title="Control violations" skeleton="rows">
-              {() => <RuleViolations compact ranking={ranking} period={shownPeriod} />}
-            </Section>
-            <span className="dash-period-label">{periodLabel(shownPeriod)}</span>
-          </DashboardCard>
-          <DashboardCard id="coverage-heading" className={`area-coverage${analyticsStale}`} title="Evaluation coverage" refreshing={analytics.refreshing}>
-            <Section resource={analytics} title="Evaluation coverage" skeleton="rows">
-              {() => <Coverage compact coverage={coverage} />}
-            </Section>
-          </DashboardCard>
-          {trend?.observations.length >= 3 && <DashboardCard id="risk-trend-heading" className={`area-trend${analyticsStale}`} title="Risk trend" refreshing={analytics.refreshing}
-            actions={<PeriodControl value={period} onChange={setPeriod} />}>
-            <Section resource={analytics} title="Risk trend">
-              {() => <><RiskTrend trend={trend} period={shownPeriod} /><TrendSummary trend={trend} /></>}
-            </Section>
-          </DashboardCard>}
-          {activity && (activity.alerts > 0 || activity.closed > 0) && <DashboardCard id="activity-heading" className={`area-activity${analyticsStale}`} title="Audit outcomes"
-            refreshing={analytics.refreshing} actions={hasPermission(effectiveRole, PERMISSIONS.VIEW_REPORTS) ? <ViewLink to="/reports?type=business">Reports</ViewLink> : null}>
-            <Section resource={analytics} title="Audit outcomes" skeleton="rows">
-              {() => <AuditActivity compact activity={activity} period={shownPeriod} />}
-            </Section>
-          </DashboardCard>}
-        </>)}
+        </DashboardCard>}
+        {!assigned && trend?.observations.length >= 3 && <DashboardCard id="risk-trend-heading" className={`area-trend${analyticsStale}`} title="Risk trend" refreshing={analytics.refreshing}
+          actions={<PeriodControl value={period} onChange={setPeriod} />}>
+          <Section resource={analytics} title="Risk trend">
+            {() => <><RiskTrend trend={trend} period={shownPeriod} /><TrendSummary trend={trend} /></>}
+          </Section>
+        </DashboardCard>}
+        {!assigned && activity && (activity.alerts > 0 || activity.closed > 0) && <DashboardCard id="activity-heading" className={`area-activity${analyticsStale}`} title="Audit outcomes"
+          refreshing={analytics.refreshing} actions={hasPermission(effectiveRole, PERMISSIONS.VIEW_REPORTS) ? <ViewLink to="/reports?type=business">Reports</ViewLink> : null}>
+          <Section resource={analytics} title="Audit outcomes" skeleton="rows">
+            {() => <AuditActivity compact activity={activity} period={shownPeriod} />}
+          </Section>
+        </DashboardCard>}
         {(categoryModel?.mode === 'ranked' || categories.status === 'error' || categories.refreshError) && categoryCard}
         {assigned && <DashboardCard id="work-heading" className="area-work" title="Your work"><WorkShortcuts attention={attention} /></DashboardCard>}
-        {recentCard}
       </div>
     </div>
   );

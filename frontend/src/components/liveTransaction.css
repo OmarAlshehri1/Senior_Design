@@ -44,7 +44,7 @@
 .live-examples legend, .live-group legend { padding: 0; margin-bottom: var(--space-2); font: var(--text-card-title); }
 .live-group { padding-top: var(--space-3); border-top: 1px solid var(--color-border-subtle); }
 .live-examples > p { margin: var(--space-2) 0 0; color: var(--color-text-secondary); font: var(--text-meta); }
-.live-example-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.live-example-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
 .live-example { display: grid; gap: 2px; min-height: 64px; padding: var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); text-align: left; cursor: pointer; }
 .live-example:hover { border-color: var(--color-primary); background: var(--color-primary-soft); }
 .live-example:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
@@ -70,3 +70,54 @@
   .live-example-list, .live-form-grid { grid-template-columns: minmax(0, 1fr); }
   .live-example { min-height: 56px; }
 }
+
+/* Final EXPO correction: four primary inputs, collapsed advanced details,
+   pre-submit checks and a compact Rules → AI → Risk pipeline. */
+.management-dialog.live-transaction-dialog { width: min(100%, 820px); }
+.live-primary { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: var(--space-4); }
+.live-amount { display: flex; align-items: stretch; }
+.live-amount input { flex: 1; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.live-currency { display: inline-flex; align-items: center; padding: 0 10px; border: 1px solid var(--color-border-strong); border-left: 0; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--color-surface-subtle); color: var(--color-text-secondary); font: var(--text-label); }
+.live-advanced { margin-top: var(--space-3); border-top: 1px solid var(--color-border-subtle); }
+.live-advanced summary { font: var(--text-label); }
+.live-advanced summary small { margin-left: 6px; color: var(--color-text-muted); font-weight: 400; }
+.live-advanced .live-form-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-bottom: var(--space-2); }
+.live-readiness ul { display: grid; gap: 2px; list-style: disc; padding-left: 18px; }
+.live-readiness p { margin: 0; }
+.live-readiness ul { margin-top: var(--space-2); }
+.live-actions .btn[disabled] { opacity: .55; cursor: not-allowed; }
+.live-pipeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 0 0 var(--space-4); padding: 0; list-style: none; counter-reset: stage; width: 100%; }
+.live-pipeline li { position: relative; display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--color-border); background: var(--color-surface); text-align: left; min-width: 0; }
+.live-pipeline li + li { border-left: 0; }
+.live-pipeline li:first-child { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+.live-pipeline li:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.live-pipeline span { color: var(--color-text-muted); font: var(--text-caption); text-transform: uppercase; letter-spacing: .05em; }
+.live-pipeline strong { font: var(--text-label); font-weight: 650; overflow-wrap: anywhere; }
+.live-pipeline small { color: var(--color-text-secondary); font: var(--text-caption); }
+.live-pipeline .is-complete { box-shadow: inset 0 3px 0 var(--color-low); }
+.live-pipeline .is-flagged { box-shadow: inset 0 3px 0 var(--color-medium); }
+.live-pipeline .is-missing { box-shadow: inset 0 3px 0 var(--color-border-strong); }
+.live-pipeline .is-risk.tone-high { background: var(--color-high-soft); box-shadow: inset 0 3px 0 var(--color-high); }
+.live-pipeline .is-risk.tone-medium { background: var(--color-medium-soft); box-shadow: inset 0 3px 0 var(--color-medium); }
+.live-pipeline .is-risk.tone-low { background: var(--color-low-soft); box-shadow: inset 0 3px 0 var(--color-low); }
+.live-pipeline.is-running li { animation: live-stage 1.6s ease-in-out infinite; }
+.live-pipeline.is-running li:nth-child(2) { animation-delay: .4s; }
+.live-pipeline.is-running li:nth-child(3) { animation-delay: .8s; }
+.live-pipeline.is-running li:nth-child(4) { animation-delay: 1.2s; }
+.live-processing p { display: inline-flex; align-items: center; gap: 10px; margin: 0; color: var(--color-text-secondary); }
+.live-processing .live-spinner { width: 18px; height: 18px; border-width: 2px; }
+.live-result-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: var(--space-3); }
+.live-note { margin: var(--space-2) 0; color: var(--color-text-secondary); font: var(--text-meta); }
+.live-details { margin-top: var(--space-3); border-top: 1px solid var(--color-border-subtle); }
+.live-details summary { font: var(--text-label); }
+.live-rule-list li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding-block: 8px; }
+.live-rule-list li p { grid-column: 1 / -1; margin: 0; padding: 0; color: var(--color-text-secondary); font: var(--text-meta); }
+@keyframes live-stage { 0%, 100% { background: var(--color-surface); } 50% { background: var(--color-primary-soft); } }
+@media (max-width: 900px) { .live-primary, .live-advanced .live-form-grid, .live-example-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767px) {
+  .live-primary, .live-advanced .live-form-grid, .live-example-list, .live-result-facts { grid-template-columns: minmax(0, 1fr); }
+  .live-pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .live-pipeline li { border-left: 1px solid var(--color-border) !important; border-radius: 0 !important; }
+}
+@media (prefers-reduced-motion: reduce) { .live-pipeline.is-running li { animation: none; } }
+@media (min-width: 768px) { .live-readiness ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); } }

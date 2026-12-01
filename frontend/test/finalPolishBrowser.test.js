@@ -9,8 +9,8 @@ const pages=[
  ['dashboard','/','.kpi-card'],['transactions','/transactions','.transactions-table'],['transaction-detail','/transactions/TX-0001','.risk-assessment'],
  ['alerts','/alerts','.alert-queue,.alerts-table,.alerts-page table'],['vendors','/vendors','.vendors-table, .vendors-page table'],['vendor-detail','/vendors/V-A','.vendor-profile-page'],
  ['import','/imports','.company-imports'],['uploaded-transactions','/feed-review?source_id=acme-upload-2026','.uploaded-transactions-table'],
- ['exceptions','/feed-review?source_id=acme-upload-2026&view=exceptions','[aria-label="Exception review"] table'],['summary','/feed-review?source_id=acme-upload-2026&view=summary','.feed-summary'],
- ['audit-rules','/audit-rules','.rule-card'],['ai-model','/ai-model','.model-active-strip'],['analytics','/analytics','.analytics-page .coverage'],['reports','/reports','.report-types'],
+ ['exceptions','/feed-review?source_id=acme-upload-2026&view=exceptions','.feed-review-table'],['summary','/feed-review?source_id=acme-upload-2026&view=summary','.feed-summary'],
+ ['audit-rules','/audit-rules','.rule-card'],['ai-model','/ai-model','.model-active-strip'],['analytics','/analytics','.analytics-page .coverage'],['reports','/reports','.report-generator'],
  ['cases','/cases','.cases-page table'],['case-detail','/cases/case-1','.case-detail-page'],['team','/team-activity','#team-scope-heading'],
  ['users','/users','.user-management-page table'],['user-detail','/users/ali','.user-detail-page .detail-title-row'],['audit-log','/audit-log','.audit-log-page table'],['settings','/settings','#organization-settings-heading'],['profile','/profile','#account-information-heading'],
 ];
@@ -38,8 +38,10 @@ test('local browser: final product review, preserved uploaded evidence and respo
   assert.equal(await evaluate("!!document.querySelector('.state-error')"),true);
   await evaluate("window.fixture.uiErrors.clear();window.fixture.uiHolds.add('/dashboard/summary')");
   // The baseline fixture holds real read responses; a skeleton must not become a zero KPI.
-  await navigate('/');await waitFor("document.querySelector('.kpi-value .skeleton')");
-  await evaluate("window.fixture.uiHolds.clear();window.fixture.uiReleases.splice(0).forEach(resolve=>resolve())");await waitFor("!document.querySelector('.kpi-value .skeleton')");
+  // Revisiting shows the last authoritative values (identity-scoped cache) with a refresh indicator, never a zero.
+  await navigate('/');await waitFor("document.querySelector('.kpi-value .skeleton') || document.querySelector('.area-dist .dash-card-progress')");
+  assert.equal(await evaluate("[...document.querySelectorAll('.kpi-card .kpi-value')].some(el=>el.textContent.trim()==='0')"),false);
+  await evaluate("window.fixture.uiHolds.clear();window.fixture.uiReleases.splice(0).forEach(resolve=>resolve())");await waitFor("!document.querySelector('.kpi-value .skeleton') && !document.querySelector('.area-dist .dash-card-progress')");
   await navigate('/feed-review?source_id=acme-upload-2026');await waitFor("document.querySelector('.feed-record-link')");
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.uploaded-transactions-table th')].map(el=>el.textContent)"),['Record','Vendor','Amount','Risk','Rule Score','AI Score','Status','Date']);
   await evaluate("document.querySelector('.feed-record-link').click()");await waitFor("document.querySelector('.feed-detail-facts')?.innerText.includes('1250.5')");

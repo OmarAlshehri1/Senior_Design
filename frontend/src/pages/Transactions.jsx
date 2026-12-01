@@ -22,6 +22,12 @@ const AMOUNT_AND_DATE_SORTS = [TRANSACTION_SORT_OPTIONS.NEWEST, TRANSACTION_SORT
 const RISK_OPTIONS = [{ value: '', label: 'All' }, { value: 'low', label: 'Low', tone: 'low' }, { value: 'medium', label: 'Medium', tone: 'medium' }, { value: 'high', label: 'High', tone: 'high' }];
 const RULE_STATUS_OPTIONS = [{ value: '', label: 'All' }, { value: 'passed', label: 'Passed' }, { value: 'review', label: 'Needs review' }];
 
+// Row-shaped placeholder so the page keeps its layout while the first page loads.
+function TableSkeleton() {
+  return <div className="table-skeleton" role="status" aria-live="polite"><span className="sr-only">Loading transactions…</span>
+    {Array.from({ length: 8 }, (_, index) => <span key={index} className="skeleton" aria-hidden="true" />)}</div>;
+}
+
 export default function Transactions() {
   const assigned = useAuthorization().effectiveRole === 'AUDITOR';
   const description = assigned ? 'Transactions linked to your assigned audit work.' : 'Find a payment and review its audit result.';
@@ -41,7 +47,11 @@ export default function Transactions() {
     setTransactionsFilters,
     transactionFilterOptions,
     refreshApplicationData,
+    transactionsRefreshing = false,
+    watchTransactions,
   } = useApp();
+  // Load the collection only while this page is open.
+  useEffect(() => watchTransactions?.(), [watchTransactions]);
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get('vendor') || '');
   const options = transactionFilterOptions?.status === 'success' ? transactionFilterOptions.value : null;
@@ -157,8 +167,10 @@ export default function Transactions() {
           onChange={(value) => { setTransactionsSortBy(value); setTransactionsPage(1); }} />
       </FilterBar>
 
-      <section className="panel panel-table" aria-label="Transaction results" aria-busy={transactionsLoading}>
-        {transactionsLoading ? <LoadingState message="Loading transactions…" />
+      <section className={`panel panel-table${transactionsRefreshing || (transactionsLoading && transactions.length > 0) ? ' is-refreshing' : ''}`} aria-label="Transaction results" aria-busy={transactionsLoading || transactionsRefreshing}>
+        {(transactionsRefreshing || (transactionsLoading && transactions.length > 0)) && <span className="panel-refresh-bar" aria-hidden="true" />}
+        {transactionsLoading && transactions.length === 0 ? <TableSkeleton />
+          : transactionsLoading ? <TransactionsTable transactions={transactions} />
           : transactionsError ? <ErrorState title="Transactions are unavailable." message={transactionsError} />
             : transactions.length > 0 ? <TransactionsTable transactions={transactions} />
               : activeFilters ? <EmptyState filtered title="No transactions match these filters." message="Try a different search, or clear the filters."

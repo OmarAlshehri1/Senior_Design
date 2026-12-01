@@ -19,7 +19,7 @@ from app.repositories.supabase_transactions import (
 from app.services.alert_stream import alert_manager
 from app.services.anomaly_features import build_anomaly_features
 from app.services.anomaly_model import load_anomaly_model
-from app.services.primary_dataset import model_for_transaction, score_transaction
+from app.services.primary_dataset import model_for_transaction, score_transaction, unscored_reason
 from app.services.audit_rules import (
     RULE_SCORE_VERSION, evaluate_transaction_rules, calculate_rule_score, summarize_rule_status,
 )
@@ -61,6 +61,8 @@ def build_bundle(transaction: dict[str, Any]) -> dict[str, Any]:
               "rule_results": rules, "ai_score": ai_score, "risk_score": risk,
               "risk_level": classify_risk_level(risk), "explanation": None,
               "processing_status": "COMPLETED"}
+    if ai_score is None:
+        result["unscored_reason"] = unscored_reason(model, transaction, ai_score)
     result.pop("metadata", None)
     return {"result": jsonable_encoder(result), "rule_version": RULE_SCORE_VERSION,
             "model_version": model.version, "risk_version": RISK_SCORING_VERSION,

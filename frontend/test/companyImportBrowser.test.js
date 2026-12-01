@@ -103,13 +103,15 @@ test('local browser: import validation, real progress, source handoff, review an
     await waitFor("document.body.innerText.includes('MODEL_UNAVAILABLE')");
     await responsive('evidence');
     await click('Exceptions');
-    await waitFor("document.body.innerText.includes('Open review')");
+    await waitFor("document.querySelector('.feed-review-table button')");
     await responsive('exceptions');
-    await click('Open review');
+    await evaluate("document.querySelector('.feed-review-table button').click()");
     await waitFor("document.body.innerText.includes('Save review')");
     await responsive('exception evidence');
     await click('Summary');
     await waitFor("document.querySelector('[data-summary-count=transactions]')");
+    // The compact preview comes first; the detailed tables are in View full report.
+    await evaluate("document.querySelector('.feed-summary .report-full').open = true");
     assert.match(await evaluate('document.body.innerText'), /Schedule truncated/);
     await responsive('summary');
     // Phase 7 relabelled the source exports; each still triggers one authenticated download.

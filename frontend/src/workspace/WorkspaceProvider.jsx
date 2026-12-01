@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import useAuthorization from '../auth/useAuthorization.js';
 import { identityScopeKey } from '../auth/identityScope.js';
 import { apiClient } from '../services/apiClient.js';
@@ -8,7 +8,7 @@ import {
 
 const WorkspaceContext = createContext(null);
 const DEFAULT_CONTEXT = Object.freeze({
-  workspace: CONNECTED_WORKSPACE, sources: [], sourcesStatus: 'idle', uploaded: false, source: null,
+  workspace: CONNECTED_WORKSPACE, sources: [], sourcesStatus: 'idle', feedEnabled: false, uploaded: false, source: null,
   selectConnected: () => {}, selectUploaded: () => {}, reloadSources: () => {},
 });
 
@@ -25,19 +25,26 @@ function WorkspaceState({ children, authorization, client, storage }) {
   const [chosen, setChosen] = useState(() => readStoredWorkspace(storage, subjectId));
   const [sources, setSources] = useState([]);
   const [sourcesStatus, setSourcesStatus] = useState('loading');
+  const [feedEnabled, setFeedEnabled] = useState(false);
   const [revision, setRevision] = useState(0);
+  const sourcesRef = useRef([]);
+  sourcesRef.current = sources;
 
   useEffect(() => {
     let active = true;
     setSourcesStatus((status) => (status === 'success' ? 'refreshing' : 'loading'));
+    // One capability request for the whole shell; the Sidebar reads it here.
     client.get('/feed-review/capabilities')
-      .then((capability) => (capability?.enabled === true ? client.get('/feed-review/sources') : { items: [] }))
+      .then((capability) => {
+        if (active) setFeedEnabled(capability?.enabled === true);
+        return capability?.enabled === true ? client.get('/feed-review/sources') : { items: [] };
+      })
       .then((response) => {
         if (!active) return;
         setSources(Array.isArray(response?.items) ? response.items.filter((item) => typeof item?.id === 'string' && item.id) : []);
         setSourcesStatus('success');
       })
-      .catch(() => { if (active) { setSources([]); setSourcesStatus('error'); } });
+      .catch(() => { if (active) { setSources([]); setFeedEnabled(false); setSourcesStatus('error'); } });
     return () => { active = false; };
   }, [client, revision]);
 
@@ -45,6 +52,10 @@ function WorkspaceState({ children, authorization, client, storage }) {
   const selectConnected = useCallback(() => { setChosen(CONNECTED_WORKSPACE); writeStoredWorkspace(storage, subjectId, CONNECTED_WORKSPACE); }, [storage, subjectId]);
   const selectUploaded = useCallback((sourceId) => {
     const next = uploadedWorkspace(sourceId);
+    // A just-imported file may not be in the loaded list yet: re-read the
+    // authorized sources before deciding. Until then the choice is kept; if the
+    // backend does not list it, the app falls back to connected data.
+    if (!sourcesRef.current.some((item) => item.id === sourceId)) { setSourcesStatus('refreshing'); setRevision((value) => value + 1); }
     setChosen(next); writeStoredWorkspace(storage, subjectId, next);
   }, [storage, subjectId]);
   const reloadSources = useCallback(() => setRevision((value) => value + 1), []);
@@ -55,10 +66,10 @@ function WorkspaceState({ children, authorization, client, storage }) {
   }, [chosen, workspace, sourcesStatus, selectConnected]);
 
   const value = useMemo(() => ({
-    workspace, sources, sourcesStatus, uploaded: isUploaded(workspace),
+    workspace, sources, sourcesStatus, feedEnabled, uploaded: isUploaded(workspace),
     source: isUploaded(workspace) ? sources.find((item) => item.id === workspace.sourceId) ?? { id: workspace.sourceId } : null,
     selectConnected, selectUploaded, reloadSources,
-  }), [workspace, sources, sourcesStatus, selectConnected, selectUploaded, reloadSources]);
+  }), [workspace, sources, sourcesStatus, feedEnabled, selectConnected, selectUploaded, reloadSources]);
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 

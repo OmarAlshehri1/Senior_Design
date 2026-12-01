@@ -30,6 +30,16 @@ function AppState({ children }) {
   const [transactionsSortBy, setTransactionsSortBy] = useState('newest');
   const [transactionsFilters, setTransactionsFilters] = useState(EMPTY_TRANSACTION_FILTERS);
   const [transactionFilterOptions, setTransactionFilterOptions] = useState({ status: 'loading', value: null });
+  // The transactions collection is loaded only while a page that shows it is
+  // mounted, so Dashboard, Reports and other pages never pay for it.
+  const [transactionsWatchers, setTransactionsWatchers] = useState(0);
+  const transactionsWanted = transactionsWatchers > 0;
+  const [transactionsRefreshing, setTransactionsRefreshing] = useState(false);
+  const transactionsQueryRef = useRef(null);
+  const watchTransactions = useCallback(() => {
+    setTransactionsWatchers((count) => count + 1);
+    return () => setTransactionsWatchers((count) => Math.max(0, count - 1));
+  }, []);
   const [alerts, setAlerts] = useState([]);
   const [alertsLoading, setAlertsLoading] = useState(true);
   const [alertsError, setAlertsError] = useState(null);
@@ -199,12 +209,16 @@ function AppState({ children }) {
   }, []);
 
   useEffect(() => {
+    if (!transactionsWanted) return undefined;
     const controller = new AbortController();
     let active = true;
+    const queryKey = JSON.stringify([transactionsPage, transactionsPageSize, transactionsSearch, transactionsSortBy, transactionsFilters]);
+    // Same query, newer data (live refresh): keep the current rows visible.
+    const background = transactionsQueryRef.current === queryKey;
 
     async function loadTransactions() {
-      setTransactionsLoading(true);
-      setTransactionsError(null);
+      if (background) setTransactionsRefreshing(true);
+      else { setTransactionsLoading(true); setTransactionsError(null); }
 
       try {
         const result = await transactionsService.list({
@@ -223,12 +237,15 @@ function AppState({ children }) {
 
         if (!active) return;
 
+        transactionsQueryRef.current = queryKey;
         setTransactions(result.items);
         setTransactionsTotal(result.total);
+        setTransactionsError(null);
         setLastUpdated(new Date().toISOString());
       } catch (error) {
         if (!active || controller.signal.aborted) return;
 
+        transactionsQueryRef.current = null;
         setTransactions([]);
         setTransactionsTotal(0);
         setTransactionsError(
@@ -239,6 +256,7 @@ function AppState({ children }) {
       } finally {
         if (active) {
           setTransactionsLoading(false);
+          setTransactionsRefreshing(false);
         }
       }
     }
@@ -256,16 +274,19 @@ function AppState({ children }) {
     transactionsSortBy,
     transactionsFilters,
     dataRevision,
+    transactionsWanted,
   ]);
 
   useEffect(() => {
+    if (!transactionsWanted) return undefined;
     const controller = new AbortController();
-    setTransactionFilterOptions({ status: 'loading', value: null });
+    // Keep the current options during a live refresh; only the first load shows loading.
+    setTransactionFilterOptions((current) => (current.status === 'success' ? current : { status: 'loading', value: null }));
     transactionsService.getFilterOptions({ signal: controller.signal })
       .then((value) => { if (!controller.signal.aborted) setTransactionFilterOptions({ status: 'success', value }); })
-      .catch(() => { if (!controller.signal.aborted) setTransactionFilterOptions({ status: 'error', value: null }); });
+      .catch(() => { if (!controller.signal.aborted) setTransactionFilterOptions((current) => (current.status === 'success' ? current : { status: 'error', value: null })); });
     return () => controller.abort();
-  }, [dataRevision]);
+  }, [dataRevision, transactionsWanted]);
 
   useEffect(() => {
     let active = true;
@@ -402,6 +423,8 @@ function AppState({ children }) {
     () => ({
       transactions,
       transactionsLoading,
+      transactionsRefreshing,
+      watchTransactions,
       transactionsError,
       transactionsTotal,
       transactionsPage,
@@ -449,6 +472,8 @@ function AppState({ children }) {
     [
       transactions,
       transactionsLoading,
+      transactionsRefreshing,
+      watchTransactions,
       transactionsError,
       transactionsTotal,
       transactionsPage,

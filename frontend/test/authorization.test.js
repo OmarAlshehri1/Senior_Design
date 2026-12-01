@@ -63,11 +63,11 @@ test('locked navigation is derived from permission checks rather than role-speci
 
   assert.deepEqual(
     auditor.filter((link) => link.restricted).map((link) => link.label),
-    ['Import', 'Reports', 'Team', 'Users', 'Audit Log', 'Settings']
+    ['Import Transactions', 'Reports', 'Team', 'Users', 'Audit Log', 'Settings']
   );
   assert.deepEqual(
     supervisor.filter((link) => link.restricted).map((link) => link.label),
-    ['Import', 'Users', 'Settings']
+    ['Import Transactions', 'Users', 'Settings']
   );
 });
 

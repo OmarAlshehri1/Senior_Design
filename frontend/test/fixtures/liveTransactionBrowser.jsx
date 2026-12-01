@@ -21,6 +21,7 @@ apiClient.get = async (path, options) => {
   f.calls.push({ method: 'GET', path, query: options?.query });
   if (path === '/transactions/filter-options') return { categories: [], risk_levels: ['low', 'medium', 'high'], rule_statuses: ['passed', 'review'], sorts: ['newest'] };
   if (path === '/transactions') return { items: f.saved, total: f.saved.length, page: 1, page_size: options?.query?.page_size || 10 };
+  if (path === '/dashboard/amount-bands') return { currency: 'USD', excluded_other_currency: 0, bands: [{ lower: 0, upper: 1000, transactions: 30, total_amount: 12000, low: 28, medium: 2, high: 0, unscored: 0 }, { lower: 1000, upper: null, transactions: 12, total_amount: 90000, low: 6, medium: 4, high: 2, unscored: 0 }] };
   if (path === '/dashboard/summary') return { total_transactions: f.saved.length, transactions_evaluated: f.saved.length, low_risk_transactions: 0, medium_risk_transactions: 0, high_risk_transactions: f.saved.length, active_alerts: f.publish ? 1 : 0 };
   if (path === '/dashboard/categories') return { total_transactions: f.saved.length, items: f.saved.length ? [{ category: 'Server category', transactions: f.saved.length, high_risk_transactions: f.saved.length }] : [] };
   if (path === '/alerts') return { items: f.publish ? [alert] : [], total: f.publish ? 1 : 0 };

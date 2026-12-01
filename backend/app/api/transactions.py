@@ -47,7 +47,7 @@ from app.services.anomaly_model import (
 )
 
 from app.services.alert_stream import alert_manager
-from app.services.primary_dataset import model_for_transaction, score_transaction
+from app.services.primary_dataset import model_for_transaction, score_transaction, unscored_reason
 from app.services.gemini_explanations import (
     GEMINI_PROMPT_VERSION,
     GeminiExplanationError,
@@ -542,4 +542,7 @@ async def create_transaction(
         "risk_level": risk_level,
         "rule_results": rule_results,
         "explanation": explanation,
+        # Present only when the AI score was not produced, so a missing combined
+        # risk always carries its cause.
+        **({"unscored_reason": unscored_reason(anomaly_model, transaction_data, ai_score)} if ai_score is None else {}),
     }

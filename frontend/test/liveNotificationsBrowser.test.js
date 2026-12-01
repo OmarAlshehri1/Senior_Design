@@ -233,6 +233,8 @@ test('local browser: live notifications, baseline, toast, read state, identity i
     await waitFor("document.querySelector('[role=dialog] input[name=id]')");
     before = await calls('/notifications');
     const badgeBeforeLow = await badge();
+    await evaluate("document.querySelector('.live-example').click()");
+    await waitFor("!document.querySelector('[role=dialog] button[type=submit]').disabled");
     await clickText('Process transaction');
     await waitFor("document.querySelector('.live-result')");
     assert.match(await evaluate("document.querySelector('.live-result').innerText"), /LOW/);

@@ -103,17 +103,15 @@ test('local browser: AI Model evidence, runtime provenance, educational example,
     const runtime = await evaluate("document.querySelector('.model-runtime').innerText");
     assert.match(runtime, /49,614/); assert.doesNotMatch(runtime, /87.04%|90.74%|3.45%/);
     await responsive('payments-model');
-    await click('Run a live transaction');
-    await waitFor("location.pathname==='/' && document.querySelector('[role=dialog]')");
-    assert.match(await text(), /Process transaction/);
-    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await waitFor("!document.querySelector('[role=dialog]')");
+    // The AI Model page explains the model; live transactions belong to Dashboard / Transactions.
+    assert.doesNotMatch(await text(), /Run a live transaction|Run live transaction/);
+    await navigate('/'); await waitFor("document.querySelector('h1')?.textContent==='Dashboard'");
     await evaluate('window.fixture.modelFails=true');
-    await navigate('/ai-model'); await waitFor("document.querySelector('.model-active-strip').innerText.includes('Status unavailable')");
+    await navigate('/ai-model'); await waitFor("document.querySelector('.model-active-strip')?.innerText.includes('Status unavailable')");
     assert.doesNotMatch(await evaluate("document.querySelector('.model-runtime').innerText"), /Ready for inference|payments-primary/);
     await responsive('unavailable-model');
     await evaluate('window.fixture.modelFails=false;window.fixture.model={enabled:false}');
-    await click('Refresh model status'); await waitFor("document.querySelector('.model-active-strip').innerText.includes('Status unavailable')");
+    await click('Refresh model status'); await waitFor("document.querySelector('.model-active-strip')?.innerText.includes('Status unavailable')");
     await evaluate("window.fixture.model={model_version:'1.0.0',model_status:'READY'}");
     await click('Refresh model status'); await waitFor("document.querySelector('.model-active-strip .badge')?.textContent==='Ready'");
     await evaluate("window.fixture.change('AUDITOR','auditor')");

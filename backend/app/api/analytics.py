@@ -33,6 +33,12 @@ async def get_dashboard_categories(user: dict = Depends(get_current_user)):
     return await _call(analytics.get_dashboard_categories, actor_id=user['id'])
 
 
+@router.get("/dashboard/amount-bands", dependencies=[Depends(require_roles("SUPERVISOR", "ADMIN"))])
+async def get_dashboard_amount_bands(user: dict = Depends(get_current_user)):
+    # Organization-level aggregate; Auditors are refused here and in the database.
+    return await _call(analytics.get_dashboard_amount_bands, actor_id=user["id"])
+
+
 @router.get("/analytics", dependencies=[Depends(require_roles("SUPERVISOR", "ADMIN"))])
 async def get_analytics(
     period: Literal["7_DAYS", "30_DAYS", "90_DAYS"] = Query(default="30_DAYS"),

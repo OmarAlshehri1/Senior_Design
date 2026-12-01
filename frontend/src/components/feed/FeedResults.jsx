@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useWorkspace } from '../../workspace/WorkspaceProvider.jsx';
 
 export const feedReviewPath = (source) => `/feed-review?source_id=${encodeURIComponent(source)}`;
 export const readable = (value) => String(value).replaceAll('_', ' ').toLowerCase();
@@ -28,6 +29,8 @@ export function PreviewCounts({ counts }) {
 }
 
 export function ImportProgress({ progress, source, error, onRetry, canSummarize = false }) {
+  const navigate = useNavigate();
+  const { selectUploaded } = useWorkspace();
   const pending = progress?.pending;
   const finished = pending === 0;
   const needsAttention = finished && (progress.blocked > 0 || progress.rejected > 0);
@@ -48,7 +51,9 @@ export function ImportProgress({ progress, source, error, onRetry, canSummarize 
     </>}
     <p>Completed means processing finished. Rule coverage, AI availability and combined risk depend on the recorded evidence.</p>
     <div className="import-next-actions">
-      <Link className="btn btn-primary" to={feedReviewPath(source)}>{finished ? 'Review analyzed transactions' : 'Open Uploaded Transactions'}</Link>
+      {/* Ready: make this file the active data source and return to the normal application. */}
+      {finished && <button type="button" className="btn btn-primary" onClick={() => { selectUploaded(source); navigate('/'); }}>Use this data</button>}
+      <Link className={`btn ${finished ? 'btn-secondary' : 'btn-primary'}`} to={feedReviewPath(source)}>{finished ? 'Review analyzed transactions' : 'Open Uploaded Transactions'}</Link>
       {/* Uploaded rows are reported per source, never in the main Business Reports. */}
       {finished && canSummarize && <Link className="btn btn-secondary" to={`${feedReviewPath(source)}&view=summary`}>Open Analysis Summary</Link>}
     </div>

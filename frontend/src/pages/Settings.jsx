@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { getSettingsOverview } from '../utils/settings';
 import useAuthorization from '../auth/useAuthorization.js';
 import { settingsService } from '../services/settingsService.js';
+import DataSourceSettings from '../workspace/DataSourceSettings.jsx';
 
 function SettingsList({ items }) {
   return (
@@ -65,11 +66,13 @@ export default function Settings() {
       </div>
 
       <div className="settings-groups">
+        <DataSourceSettings />
+
         <section className="settings-group" aria-labelledby="general-settings-heading">
           <header className="settings-group-header">
             <h2 id="general-settings-heading">General</h2>
           </header>
-          <div className="settings-group-grid">
+          <div className="settings-group-grid is-two">
             <article className="settings-panel" aria-labelledby="organization-settings-heading">
               <div className="settings-panel-header">
                 <h3 id="organization-settings-heading">Organization</h3>
@@ -117,8 +120,8 @@ export default function Settings() {
           <header className="settings-group-header">
             <h2 id="auditing-settings-heading">Auditing</h2>
           </header>
-          <div className="settings-group-grid">
-            <article className="settings-panel settings-panel-wide" aria-labelledby="rules-settings-heading">
+          <div className="settings-group-grid is-three">
+            <article className="settings-panel" aria-labelledby="rules-settings-heading">
               <div className="settings-panel-header settings-panel-header-with-link">
                 <h3 id="rules-settings-heading">Audit Rules</h3>
                 <Link className="card-header-link" to="/audit-rules">View Audit Rules</Link>
@@ -164,7 +167,7 @@ export default function Settings() {
           <header className="settings-group-header">
             <h2 id="system-group-heading">System</h2>
           </header>
-          <div className="settings-group-grid settings-system-grid">
+          <div className="settings-group-grid is-two settings-system-grid">
             <article className="settings-panel" aria-labelledby="integration-settings-heading">
               <div className="settings-panel-header">
                 <h3 id="integration-settings-heading">Integration Capabilities</h3>

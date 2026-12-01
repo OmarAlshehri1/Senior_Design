@@ -66,3 +66,42 @@ export function uploadedSummaryModel(report) {
     })),
   };
 }
+
+// Maps an authoritative uploaded (feed) record into the same presentation model
+// the connected Transactions table uses. Only returned values are carried over;
+// rule status is derived from the record's own saved rule results.
+const FEED_RISK = Object.freeze({ LOW: 'Low Risk', MEDIUM: 'Medium Risk', HIGH: 'High Risk' });
+const finite = (value) => (value === null || value === undefined || value === '' ? null : Number.isFinite(Number(value)) ? Number(value) : null);
+export function feedRuleStatus(row) {
+  if (row?.processing_status && row.processing_status !== 'COMPLETED') return 'Processing';
+  const rules = Array.isArray(row?.rules) ? row.rules : [];
+  if (rules.some((rule) => rule?.status === 'FAILED')) return 'Review';
+  const evaluated = rules.filter((rule) => ['PASSED', 'FAILED'].includes(rule?.status)).length;
+  if (rules.length && evaluated === rules.length) return 'Passed';
+  return evaluated ? 'Partial' : 'Not Evaluated';
+}
+export function adaptFeedTransaction(row) {
+  if (!row || typeof row !== 'object' || typeof row.id !== 'string') return null;
+  const riskScore = finite(row.risk_score);
+  return Object.freeze({
+    id: row.id,
+    reference: typeof row.record_id === 'string' && row.record_id ? row.record_id : row.id,
+    vendor: row.vendor_name ?? null,
+    vendorId: null,
+    category: row.category ?? null,
+    amount: finite(row.amount),
+    currency: row.currency ?? null,
+    timestamp: row.source_date || row.transaction_timestamp || null,
+    ruleStatus: feedRuleStatus(row),
+    ruleScore: finite(row.rule_score),
+    aiScore: finite(row.ai_score),
+    riskScore,
+    riskLevel: riskScore === null ? null : FEED_RISK[row.risk_level] ?? null,
+    processing: Boolean(row.processing_status && row.processing_status !== 'COMPLETED'),
+    failedRules: (Array.isArray(row.rules) ? row.rules : []).filter((rule) => rule?.status === 'FAILED').map((rule) => UPLOADED_RULES[rule.rule_key] ?? String(rule.rule_key).replaceAll('_', ' ')),
+  });
+}
+export function adaptFeedPage(response) {
+  const items = Array.isArray(response?.items) ? response.items.map(adaptFeedTransaction).filter(Boolean) : [];
+  return { items, total: Number.isSafeInteger(response?.total) && response.total >= 0 ? response.total : items.length };
+}
