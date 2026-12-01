@@ -110,7 +110,7 @@ test('local browser: assigned work, identity cache isolation, detail revocation,
     assert.doesNotMatch(await text(),/ASSIGNED_auditor-a|ADMIN_PRIVATE_MARKER/);
     await navigate('/');
     await waitFor("document.body.innerText.includes('Assigned transactions')");
-    assert.match(await text(),/Risk across your assigned work/);
+    assert.match(await text(),/Assigned audit overview/);
     await responsive('assigned dashboard');
     await evaluate('window.fixture.assigned=false;window.fixture.emit()');
     await waitFor("document.body.innerText.includes('No transactions currently assigned to you')");

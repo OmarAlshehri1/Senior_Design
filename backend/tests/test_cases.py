@@ -144,3 +144,93 @@ def test_case_payload_rejects_unknown_fields():
         "description": "Description", "priority": "HIGH", "is_admin": True,
     })
     assert response.status_code == 422
+
+
+def _as(role, actor="actor-1"):
+    app.dependency_overrides[get_current_user] = lambda: {"id": actor, "role": role, "account_status": "ACTIVE"}
+
+
+def test_case_bundle_includes_scoped_participants(monkeypatch):
+    monkeypatch.setattr("app.api.cases.cases.get_case", lambda **kwargs: {"case": {"id": CASE_ID}})
+    seen = {}
+    monkeypatch.setattr("app.api.cases.cases.list_participants",
+                        lambda **kwargs: seen.update(kwargs) or {"collaborators": [{"name": "Saad"}]})
+    _as("AUDITOR", "auditor-2")
+    try:
+        response = client.get(f"/api/v1/cases/{CASE_ID}")
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert response.status_code == 200
+    assert seen == {"actor_id": "auditor-2", "case_id": CASE_ID}
+    assert response.json()["participants"] == {"collaborators": [{"name": "Saad"}]}
+
+
+def test_case_participants_degrade_to_null_without_collaboration_rpc(monkeypatch):
+    from app.repositories import cases as repository
+
+    def missing(*args, **kwargs):
+        raise IdentityError("AUTH_UNAVAILABLE")
+
+    monkeypatch.setattr("app.repositories.cases.identity.rpc", missing)
+    assert repository.list_participants(actor_id="a", case_id=CASE_ID) is None
+
+    def denied(*args, **kwargs):
+        raise IdentityError("FORBIDDEN", 403)
+
+    monkeypatch.setattr("app.repositories.cases.identity.rpc", denied)
+    with pytest.raises(IdentityError):
+        repository.list_participants(actor_id="a", case_id=CASE_ID)
+
+
+def test_adding_and_removing_collaborators_is_supervisor_or_admin_only(monkeypatch):
+    calls = []
+    monkeypatch.setattr("app.api.cases.cases.add_participant", lambda **kwargs: calls.append(("add", kwargs)) or {"id": "p1"})
+    monkeypatch.setattr("app.api.cases.cases.remove_participant", lambda **kwargs: calls.append(("remove", kwargs)) or {"id": "p1"})
+    user_id = str(uuid4())
+    try:
+        _as("AUDITOR")
+        assert client.post(f"/api/v1/cases/{CASE_ID}/participants", json={"user_id": user_id}).status_code == 403
+        assert client.delete(f"/api/v1/cases/{CASE_ID}/participants/{user_id}").status_code == 403
+        _as("SUPERVISOR", "supervisor-1")
+        assert client.post(f"/api/v1/cases/{CASE_ID}/participants", json={"user_id": user_id, "role": "x"}).status_code == 422
+        assert client.post(f"/api/v1/cases/{CASE_ID}/participants", json={"user_id": user_id}).status_code == 200
+        assert client.delete(f"/api/v1/cases/{CASE_ID}/participants/{user_id}").status_code == 200
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert calls == [("add", {"actor_id": "supervisor-1", "case_id": CASE_ID, "user_id": user_id}),
+                     ("remove", {"actor_id": "supervisor-1", "case_id": CASE_ID, "user_id": user_id})]
+
+
+def test_case_comment_publishes_payload_free_change_signal(monkeypatch):
+    monkeypatch.setattr("app.api.cases.cases.add_comment", lambda **kwargs: {"id": 1, "message": "secret text"})
+    published = []
+
+    async def publish():
+        published.append("cases.changed")
+
+    monkeypatch.setattr("app.api.cases.alert_manager.publish_cases_changed", publish)
+    _as("AUDITOR")
+    try:
+        response = client.post(f"/api/v1/cases/{CASE_ID}/comments", json={"message": "Checked"})
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert response.status_code == 200 and published == ["cases.changed"]
+
+
+def test_denied_case_comment_publishes_nothing(monkeypatch):
+    def denied(**kwargs):
+        raise IdentityError("FORBIDDEN", 403)
+
+    monkeypatch.setattr("app.api.cases.cases.add_comment", denied)
+    published = []
+
+    async def publish():
+        published.append(True)
+
+    monkeypatch.setattr("app.api.cases.alert_manager.publish_cases_changed", publish)
+    _as("AUDITOR")
+    try:
+        response = client.post(f"/api/v1/cases/{CASE_ID}/comments", json={"message": "Checked"})
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert response.status_code == 403 and published == []

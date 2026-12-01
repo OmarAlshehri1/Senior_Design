@@ -23,6 +23,7 @@ export const CASE_FIELDS = Object.freeze([
   'transactionId', 'alertId', 'assignedToId', 'assignedToName', 'createdById', 'createdByName',
   'createdAt', 'updatedAt', 'slaDueAt', 'slaStatus', 'slaTargetHours', 'resolution', 'resolutionOutcome', 'resolutionNote',
   'evidenceSummary', 'closureRequestedById', 'closureRequestedBy', 'closureRequestedAt', 'closedBy', 'closedAt',
+  'viewerIsCollaborator', 'collaboratorCount',
 ]);
 
 export function normalizeCase(value) {
@@ -45,6 +46,7 @@ export const CASE_ACTIVITY_TYPES = Object.freeze({
   EVIDENCE_REJECTED: 'EVIDENCE_REJECTED', COMMENT_ADDED: 'CASE_COMMENT_ADDED', ESCALATED: 'CASE_ESCALATED',
   CLOSURE_REQUESTED: 'CASE_CLOSURE_REQUESTED', CLOSURE_REJECTED: 'CASE_CLOSURE_REJECTED',
   CLOSURE_APPROVED: 'CASE_CLOSURE_APPROVED', CLOSED: 'CASE_CLOSED', SLA_OVERDUE: 'SLA_OVERDUE',
+  PARTICIPANT_ADDED: 'CASE_PARTICIPANT_ADDED', PARTICIPANT_REMOVED: 'CASE_PARTICIPANT_REMOVED',
 });
 
 export function normalizeCaseActivity(values = []) {

@@ -91,6 +91,6 @@ test('collection states separate loading, refreshing, empty and failure with ret
 test('import UI has no batch override, main-population success claim, or deletion capability', async () => {
   const text = await readFile(new URL('../src/pages/CompanyImports.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(text, /9478|9,478|f948a097|apiClient\.delete/);
-  assert.match(text, /feed records remain separate from the main Transactions and Dashboard/);
+  assert.match(text, /Files are saved to an uploaded workspace. Connected transactions remain separate/);
   assert.match(text, /preview\.counts\.REJECTED > 0 \|\| preview\.conflicts > 0/);
 });

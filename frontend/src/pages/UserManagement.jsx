@@ -121,7 +121,7 @@ export default function UserManagement() {
 
   return (
     <div className="page user-management-page">
-      <PageHeader title="User Management" description="Manage who can access the system and what they can do." />
+      <PageHeader title="User Management" />
       <section className="panel panel-table">
         <UserManagementTabs activeTab={activeTab} counts={counts} onSelect={(key) => { setActiveTab(key); setActionError(''); }} />
         {actionError && <p role="alert" className="inline-alert panel-alert">{actionError}</p>}

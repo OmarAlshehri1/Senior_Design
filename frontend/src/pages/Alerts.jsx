@@ -206,7 +206,7 @@ export default function Alerts() {
 
   return (
     <div className="page alerts-page">
-      <PageHeader title="Alerts" description="Payments flagged for auditor review, newest first."
+      <PageHeader title="Alerts"
         actions={<>
           <LiveStatusChip state={realtimeState} />
           <button type="button" className="btn btn-secondary" onClick={refreshAlerts} disabled={collection.status === 'loading'}>

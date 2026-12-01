@@ -14,6 +14,7 @@ from app.repositories import case_storage, cases, identity
 from app.services.case_evidence import EvidenceError, MAX_EVIDENCE_BYTES, scan_clean_file, validate_filename
 from app.services.case_evidence import external_scanner_configured
 from app.services.identity import get_current_user, require_roles
+from app.services.alert_stream import alert_manager
 
 
 router = APIRouter(prefix="/cases", tags=["cases"], dependencies=[Depends(get_current_user)])
@@ -50,6 +51,11 @@ class CaseCommentInput(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
 
 
+class CaseParticipantInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_id: UUID
+
+
 class ClosureRequestInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     outcome: ResolutionOutcome
@@ -72,6 +78,15 @@ async def _rpc(operation, **values):
         return await run_in_threadpool(operation, **values)
     except identity.IdentityError as exc:
         _raise_identity_error(exc)
+
+
+async def _changed(result):
+    """Signal open case pages to reload through REST after a committed change."""
+    try:
+        await alert_manager.publish_cases_changed()
+    except Exception:  # A dropped signal is covered by the page's own refresh.
+        pass
+    return result
 
 
 @router.get("", dependencies=[Depends(require_roles("AUDITOR", "SUPERVISOR", "ADMIN"))])
@@ -102,36 +117,52 @@ async def create_case(request: CaseCreate, user: dict = Depends(get_current_user
 
 @router.get("/{case_id}", dependencies=[Depends(require_roles("AUDITOR", "SUPERVISOR", "ADMIN"))])
 async def get_case(case_id: UUID, user: dict = Depends(get_current_user)):
-    return await _rpc(cases.get_case, actor_id=user["id"], case_id=str(case_id))
+    bundle = await _rpc(cases.get_case, actor_id=user["id"], case_id=str(case_id))
+    bundle["participants"] = await _rpc(cases.list_participants, actor_id=user["id"], case_id=str(case_id))
+    return bundle
+
+
+@router.post("/{case_id}/participants", dependencies=[Depends(require_roles("SUPERVISOR", "ADMIN"))])
+async def add_case_participant(case_id: UUID, request: CaseParticipantInput, user: dict = Depends(get_current_user)):
+    return await _changed(await _rpc(cases.add_participant, actor_id=user["id"], case_id=str(case_id),
+                                     user_id=str(request.user_id)))
+
+
+@router.delete("/{case_id}/participants/{user_id}", dependencies=[Depends(require_roles("SUPERVISOR", "ADMIN"))])
+async def remove_case_participant(case_id: UUID, user_id: UUID, user: dict = Depends(get_current_user)):
+    return await _changed(await _rpc(cases.remove_participant, actor_id=user["id"], case_id=str(case_id),
+                                     user_id=str(user_id)))
 
 
 @router.post("/{case_id}/status", dependencies=[Depends(require_roles("AUDITOR", "SUPERVISOR", "ADMIN"))])
 async def update_case_status(case_id: UUID, request: CaseStatusInput, user: dict = Depends(get_current_user)):
-    return await _rpc(cases.update_status, actor_id=user["id"], case_id=str(case_id),
-                      status=request.status, note=request.note)
+    return await _changed(await _rpc(cases.update_status, actor_id=user["id"], case_id=str(case_id),
+                                     status=request.status, note=request.note))
 
 
 @router.post("/{case_id}/assignment", dependencies=[Depends(require_roles("SUPERVISOR", "ADMIN"))])
 async def assign_case(case_id: UUID, request: CaseAssignmentInput, user: dict = Depends(get_current_user)):
-    return await _rpc(cases.assign, actor_id=user["id"], case_id=str(case_id),
-                      assignee_id=str(request.assignee_id), note=request.note)
+    return await _changed(await _rpc(cases.assign, actor_id=user["id"], case_id=str(case_id),
+                                     assignee_id=str(request.assignee_id), note=request.note))
 
 
 @router.post("/{case_id}/comments", dependencies=[Depends(require_roles("AUDITOR", "SUPERVISOR", "ADMIN"))])
 async def add_case_comment(case_id: UUID, request: CaseCommentInput, user: dict = Depends(get_current_user)):
-    return await _rpc(cases.add_comment, actor_id=user["id"], case_id=str(case_id), message=request.message)
+    return await _changed(await _rpc(cases.add_comment, actor_id=user["id"], case_id=str(case_id),
+                                     message=request.message))
 
 
 @router.post("/{case_id}/closure-request", dependencies=[Depends(require_roles("AUDITOR"))])
 async def request_case_closure(case_id: UUID, request: ClosureRequestInput, user: dict = Depends(get_current_user)):
-    return await _rpc(cases.request_closure, actor_id=user["id"], case_id=str(case_id),
-                      outcome=request.outcome, note=request.note, evidence_summary=request.evidence_summary)
+    return await _changed(await _rpc(cases.request_closure, actor_id=user["id"], case_id=str(case_id),
+                                     outcome=request.outcome, note=request.note,
+                                     evidence_summary=request.evidence_summary))
 
 
 @router.post("/{case_id}/closure-decision", dependencies=[Depends(require_roles("SUPERVISOR", "ADMIN"))])
 async def decide_case_closure(case_id: UUID, request: ClosureDecisionInput, user: dict = Depends(get_current_user)):
-    return await _rpc(cases.decide_closure, actor_id=user["id"], case_id=str(case_id),
-                      approve=request.approve, note=request.note)
+    return await _changed(await _rpc(cases.decide_closure, actor_id=user["id"], case_id=str(case_id),
+                                     approve=request.approve, note=request.note))
 
 
 @router.post("/{case_id}/evidence", dependencies=[Depends(require_roles("AUDITOR", "SUPERVISOR", "ADMIN"))])
@@ -190,7 +221,7 @@ async def _queue_external_scan(metadata, actor_id, case_id):
     result = await _rpc(cases.queue_evidence_scan, actor_id=actor_id, case_id=case_id,
                         evidence_id=metadata['id'])
     result.pop('storage_key', None)
-    return JSONResponse(result, status_code=202)
+    return await _changed(JSONResponse(result, status_code=202))
 
 
 async def _scan_quarantined(metadata, content, actor_id, case_id):
@@ -206,7 +237,7 @@ async def _scan_quarantined(metadata, content, actor_id, case_id):
     result = await _rpc(cases.finish_evidence_scan, actor_id=actor_id, case_id=case_id,
                        evidence_id=metadata['id'], status=state, sha256=expected)
     result.pop('storage_key', None)
-    return JSONResponse(result, status_code=200 if result['scan_status']=='CLEAN' else 202)
+    return await _changed(JSONResponse(result, status_code=200 if result['scan_status']=='CLEAN' else 202))
 
 
 @router.post('/{case_id}/evidence/{evidence_id}/scan', dependencies=[Depends(require_roles('AUDITOR','SUPERVISOR','ADMIN'))])

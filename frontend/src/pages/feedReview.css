@@ -74,3 +74,28 @@
   .feed-review-page { --control-height: 44px; }
   .feed-review-page .field select, .feed-review-page .field input { min-height: 44px; }
 }
+
+/* One compact priority table. Every omitted column is in the record's details. */
+.uploaded-transactions-table { min-width: 850px; }
+.uploaded-transactions-table th, .uploaded-transactions-table td { white-space: nowrap; }
+.feed-record-link { min-height: 44px; padding: 6px 0; border: 0; background: transparent; color: var(--color-primary); font: 600 12px/1.4 var(--font-mono); text-align: left; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-vendor-name { display: block; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-review-page .feed-expanded-row > td { padding: 16px; white-space: normal; }
+.feed-expanded-row .panel { box-shadow: none; }
+.feed-detail-facts { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 16px 24px; }
+.feed-detail-facts dt { color: var(--color-text-muted); font-size: 12px; margin-bottom: 6px; }
+.feed-detail-facts dd { font-size: 13px; overflow-wrap: anywhere; }
+.feed-rule-evidence { display: grid; gap: 12px; }
+.feed-rule-evidence li { padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 8px; }
+.feed-rule-evidence .badge { margin-left: 12px; }
+.feed-rule-evidence p { margin-top: 8px; font-size: 13px; }
+.feed-technical summary, .import-step-details summary { min-height: 44px; padding-block: 12px; cursor: pointer; font-size: 13px; }
+@media (max-width: 767px) {
+  .feed-review-page .uploaded-transactions-table { display: table; min-width: 850px; }
+  .feed-review-page .uploaded-transactions-table thead { display: table-header-group; position: static; width: auto; height: auto; clip: auto; overflow: visible; }
+  .feed-review-page .uploaded-transactions-table tbody { display: table-row-group; }
+  .feed-review-page .uploaded-transactions-table tr { display: table-row; padding: 0; }
+  .feed-review-page .uploaded-transactions-table td { display: table-cell; width: auto; padding: 12px 16px; border-bottom: 1px solid var(--color-border-subtle); }
+  .feed-review-page .uploaded-transactions-table td::before { display: none; }
+  .feed-review-page .uploaded-transactions-table .feed-expanded-row > td { white-space: normal; max-width: 850px; }
+}

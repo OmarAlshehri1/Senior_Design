@@ -57,7 +57,7 @@ test('local browser: import validation, real progress, source handoff, review an
       throw new Error(`Browser assertion timed out: ${expression}\n${await evaluate('document.body.innerText')}\n${browserErrors.join('\n')}`);
     };
     const click = async (text) => {
-      await evaluate(`(() => { const button = [...document.querySelectorAll('button,a')].find((el) => el.textContent.trim() === ${JSON.stringify(text)}); if (!button || button.disabled) throw new Error('Button unavailable: ' + ${JSON.stringify(text)}); button.click(); })()`);
+      await evaluate(`(() => { const button = [...document.querySelectorAll('button,a')].find((el) => (el.textContent.trim() === ${JSON.stringify(text)} || el.getAttribute('aria-label') === ${JSON.stringify(text)})); if (!button || button.disabled) throw new Error('Button unavailable: ' + ${JSON.stringify(text)}); button.click(); })()`);
     };
     const responsive = async (stage) => {
       for (const width of [1440, 1024, 768, 430, 390]) {
@@ -97,18 +97,18 @@ test('local browser: import validation, real progress, source handoff, review an
     await waitFor("document.querySelector('[aria-label=\"Feed transactions\"] table')");
     assert.equal(await evaluate("new URL(location.href).searchParams.get('source_id')"), 'company-b');
     assert.equal(await evaluate("window.fixture.calls.filter(c => c.path === '/feed-review/transactions').every(c => c.query.source_id === 'company-b')"), true);
-    assert.match(await evaluate('document.body.innerText'), /AI score unavailable/);
+    assert.equal(await evaluate("document.querySelector('[title=\"AI score unavailable\"]')?.textContent"),'—');
     await responsive('feed review');
     await click('LOCAL-1');
     await waitFor("document.body.innerText.includes('MODEL_UNAVAILABLE')");
     await responsive('evidence');
-    await click('Review exceptions');
+    await click('Exceptions');
     await waitFor("document.body.innerText.includes('Open review')");
     await responsive('exceptions');
     await click('Open review');
     await waitFor("document.body.innerText.includes('Save review')");
     await responsive('exception evidence');
-    await click('Summary report');
+    await click('Summary');
     await waitFor("document.querySelector('[data-summary-count=transactions]')");
     assert.match(await evaluate('document.body.innerText'), /Schedule truncated/);
     await responsive('summary');
@@ -122,7 +122,7 @@ test('local browser: import validation, real progress, source handoff, review an
       const capture = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
       await writeFile(process.env.PHASE1_SCREENSHOT, Buffer.from(capture.data, 'base64'));
     }
-    await click('Back to transactions');
+    await click('Review');
     await evaluate('window.fixture.failList = true');
     await waitFor("document.body.innerText.includes('Feed temporarily offline')");
     assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Feed transactions\"] table')"), false);

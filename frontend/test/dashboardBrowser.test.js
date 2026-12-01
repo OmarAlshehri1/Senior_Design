@@ -32,12 +32,12 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     assert.equal(await kpi('Active alerts'), '46');
     assert.match(await text(), /Dataset Payments/);
     assert.match(await text(), /18 high · 28 medium/);
-    assert.match(await text(), /High-risk transactions represent 4\.3% of evaluated transactions\./);
-    assert.match(await text(), /Approval Limits recorded the most control violations in the last 30 days/);
+    assert.equal(await evaluate("!!document.querySelector('.dash-insights')"), false);
+    assert.equal(await evaluate("document.querySelectorAll('.dash-card-heading p').length"), 0);
     await pause(300);
     assert.equal(await calls('/analytics'), 1, 'no duplicate analytics request');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h => h.textContent)"),
-      ['Risk distribution', 'Risk trend', 'Control violations', 'Evaluation coverage', 'Needs attention', 'Audit outcomes', 'Top categories', 'Recent transactions']);
+      ['Risk distribution', 'Needs attention', 'Control violations', 'Evaluation coverage', 'Risk trend', 'Audit outcomes', 'Top categories', 'Recent transactions']);
 
     // Trend: runs are separate lines, the isolated day is a dot, nothing bridges gaps.
     assert.equal(await evaluate("document.querySelectorAll('.trend-line').length"), 2);
@@ -75,7 +75,7 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await pause(400);
     assert.match(await evaluate("document.querySelector('.dash-facts').innerText"), /of 90/);
     assert.equal(await evaluate("document.querySelector('.dash-period [aria-checked=true]').textContent"), '90 Days');
-    assert.match(await evaluate("document.querySelector('#rule-violations-heading').parentElement.innerText"), /last 90 days/);
+    assert.match(await evaluate("document.querySelector('#rule-violations-heading').closest('.dash-card').innerText"), /last 90 days/);
     assert.equal(await kpi('Transactions'), '12,480', 'period changes leave other sections untouched');
 
     // Background refresh keeps authoritative values visible.
@@ -115,6 +115,7 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
         const short = await evaluate("[...document.querySelectorAll('.dash-period button, .page-header-actions .btn, .dash-card .text-link, .rule-row, .category-row')].filter(el => el.checkVisibility() && el.getBoundingClientRect().height < 44).map(el => el.textContent.trim())");
         assert.deepEqual(short, [], `touch targets at ${width}`);
       }
+      if (SCREENSHOTS) await evaluate("window.scrollTo(0,0); Promise.all(document.getAnimations().filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))");
       if (SCREENSHOTS) await writeFile(`${SCREENSHOTS}-admin-${width}.png`, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
     }
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -134,6 +135,24 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await clickText('Retry');
     await waitFor("document.querySelector('.trend-chart')");
 
+    // Current-data composition: no history, no outcomes, one category. No placeholder cards.
+    await cdp('Page.navigate', { url: `${origin}/?quiet=1` });
+    await waitFor(ready);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h=>h.textContent)"),
+      ['Risk distribution', 'Needs attention', 'Control violations', 'Evaluation coverage', 'Recent transactions']);
+    assert.equal(await evaluate("document.querySelectorAll('.dash-period,.area-trend,.area-activity,.area-categories,.dash-insights').length"), 0);
+    assert.match(await text(), /No control violations/);
+    assert.match(await text(), /Fully evaluated[\s\S]*Partial[\s\S]*Not evaluated/);
+    assert.doesNotMatch(await text(), /No risk observations|Category breakdowns|No cases were closed|Where risk sits/);
+    for (const width of [1920,1440,1024,768,430,390]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
+      await settle(); await pause(100);
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `quiet dashboard at ${width}`);
+      if(width>=1024) assert.ok(await evaluate("document.querySelector('.area-recent').getBoundingClientRect().top + scrollY < 1450"), `recent transactions within two desktop screens at ${width}`);
+      if (SCREENSHOTS) await evaluate("window.scrollTo(0,0); Promise.all(document.getAnimations().filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))");
+      if (SCREENSHOTS) await writeFile(`${SCREENSHOTS}-quiet-${width}.png`, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data,'base64'));
+    }
+
     // Supervisor receives analytics under backend authorization.
     await cdp('Page.navigate', { url: `${origin}/?role=SUPERVISOR` });
     await waitFor(`${ready} && document.querySelector('.trend-chart')`);
@@ -146,16 +165,17 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await pause(400);
     assert.equal(await calls('/analytics'), 0, 'Auditor does not request analytics');
     const auditor = await text();
-    assert.match(auditor, /Assigned audit overview[\s\S]*Risk across your assigned work/);
+    assert.match(auditor, /Assigned audit overview/);
     assert.match(auditor, /Assigned transactions/);
     assert.match(auditor, /Your work/);
-    assert.match(auditor, /2 active alerts are assigned to you/);
+    assert.match(auditor, /2\s*active alerts in your queue/);
     assert.doesNotMatch(auditor, /Run live transaction|Risk trend|Control violations|Evaluation coverage|Audit outcomes|Dataset Payments/);
-    assert.match(await evaluate("document.querySelector('.area-categories').innerText"), /transactions are in Office Supplies/);
+    assert.equal(await evaluate("!!document.querySelector('.area-categories')"), false, 'single-category card is omitted');
     for (const width of [1440, 768, 390]) {
       await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
       await settle(); await pause(260);
       assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `auditor overflow at ${width}`);
+      if (SCREENSHOTS) await evaluate("window.scrollTo(0,0); Promise.all(document.getAnimations().filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))");
       if (SCREENSHOTS) await writeFile(`${SCREENSHOTS}-auditor-${width}.png`, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
     }
     assert.deepEqual(browserErrors, []);

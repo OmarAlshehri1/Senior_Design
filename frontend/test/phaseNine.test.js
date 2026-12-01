@@ -27,7 +27,9 @@ const note = (id, values = {}) => ({ id, type: 'HIGH_RISK_ALERT', priority: 'HIG
 test('risk warning comes only from confirmed unread MEDIUM/HIGH risk-alert notifications', () => {
   assert.equal(isRiskWarningNotification(note('1')), true);
   assert.equal(isRiskWarningNotification(note('2', { type: 'MEDIUM_RISK_ALERT', priority: 'NORMAL' })), true);
-  for (const values of [{ type: 'ALERT_ASSIGNED' }, { readAt: '2026-11-30T10:00:00Z' }, { resourceType: 'TRANSACTION' }, { resourceId: ' ' }, { type: 'SECURITY_ALERT', priority: 'HIGH' }])
+  // An Auditor's scope warning points at the transaction they may open.
+  assert.equal(isRiskWarningNotification(note('3', { type: 'MEDIUM_RISK_ALERT', resourceType: 'TRANSACTION', resourceId: 'EXP-1' })), true);
+  for (const values of [{ type: 'ALERT_ASSIGNED' }, { readAt: '2026-11-30T10:00:00Z' }, { resourceType: 'CASE' }, { resourceType: 'VENDOR' }, { resourceId: ' ' }, { type: 'SECURITY_ALERT', priority: 'HIGH' }, { type: 'CASE_COMMENT_ADDED', resourceType: 'CASE' }])
     assert.equal(isRiskWarningNotification(note('x', values)), false, JSON.stringify(values));
   // Nothing is derived from transaction risk fields or socket payloads.
   assert.equal(nextRiskWarning(null, [{ id: 't', risk_level: 'HIGH', risk_score: 99 }]), null);

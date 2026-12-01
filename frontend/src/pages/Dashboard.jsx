@@ -19,11 +19,11 @@ import { ArrowRightIcon, RefreshIcon, SparkIcon, XIcon } from '../components/ico
 import useArrivalHighlight from '../hooks/useArrivalHighlight.js';
 import useAuthoritativeResource from '../dashboard/useAuthoritativeResource.js';
 import {
-  attentionModel, auditActivityModel, categoryInsightModel, coverageModel, dashboardInsights,
+  attentionModel, auditActivityModel, categoryInsightModel, coverageModel,
   periodLabel, riskTrendModel, ruleViolationRanking,
 } from '../dashboard/dashboardModels.js';
 import {
-  AttentionPanel, AuditActivity, CategoryInsights, Coverage, DashboardCard, InsightsStrip, PeriodControl,
+  AttentionPanel, AuditActivity, CategoryInsights, Coverage, DashboardCard, PeriodControl,
   RefreshNotice, RiskDistribution, RiskTrend, RuleViolations, SectionError, SectionSkeleton, TrendSummary, WorkShortcuts,
 } from '../dashboard/DashboardSections.jsx';
 import '../dashboard/dashboard.css';
@@ -84,15 +84,12 @@ export default function Dashboard() {
   const activity = useMemo(() => (analytics.data ? auditActivityModel(analytics.data) : null), [analytics.data]);
   const coverage = useMemo(() => (analytics.data ? coverageModel(analytics.data.coverage) : null), [analytics.data]);
   const categoryModel = useMemo(() => (categories.data ? categoryInsightModel(categories.data) : null), [categories.data]);
-  const insights = useMemo(() => dashboardInsights({ assigned, riskCounts, summary: summaryData, ranking, coverage, period: shownPeriod }),
-    [assigned, riskCounts, summaryData, ranking, coverage, shownPeriod]);
   const recentAlerts = useMemo(() => [...alerts].sort((a, b) => String(b.timestamp ?? '').localeCompare(String(a.timestamp ?? ''))), [alerts]);
   const arrivedAlerts = useArrivalHighlight(recentAlerts.slice(0, 2).map((alert) => alert.id), { ready: !alertsLoading && !alertsError, scopeKey: 'dashboard-recent-alerts' });
   const selectedCategory = categoryModel?.items.find((item) => item.key === category) ?? null;
   const analyticsStale = analytics.stale ? ' is-stale' : '';
 
   const header = <PageHeader eyebrow={assigned ? 'Assigned audit overview' : 'Continuous audit overview'} title="Dashboard"
-    description={assigned ? 'Risk across your assigned work.' : 'Where risk sits today and what needs attention next.'}
     actions={<>
       <LiveStatusChip state={realtimeState} />
       <button className="btn btn-secondary" type="button" aria-label="Refresh dashboard" onClick={() => refreshApplicationData?.()}>
@@ -113,29 +110,31 @@ export default function Dashboard() {
     : <SummaryCards assigned={assigned} summary={summaryData} riskCounts={riskCounts} attention={attention} loading={summary.data === null} />;
 
   const distribution = <DashboardCard id="risk-distribution-heading" className="area-dist" title="Risk distribution" refreshing={summary.refreshing}
-    description={assigned ? 'Latest risk level across your assigned work.' : 'Latest risk level of every evaluated transaction.'}>
+>
     <Section resource={summary} title="Risk distribution">
       {(data) => <RiskDistribution riskCounts={data.riskCounts} riskOverview={data.riskOverview} summary={data.summary} assigned={assigned} />}
     </Section>
   </DashboardCard>;
 
   const attentionCard = <DashboardCard id="recent-alerts-heading" className="area-attention" title="Needs attention" refreshing={alertCounts.refreshing}
-    description={assigned ? 'Active alerts in your queue.' : 'Active alerts in your scope.'} actions={<ViewLink to="/alerts">View alerts</ViewLink>}>
+    actions={<ViewLink to="/alerts">View alerts</ViewLink>}>
     {summary.data === null && alertCounts.data === null && alertCounts.status !== 'error'
       ? <SectionSkeleton label="Loading alerts…" variant="rows" />
-      : <AttentionPanel attention={attention} alerts={recentAlerts} arrivedIds={arrivedAlerts} assigned={assigned} />}
+      : <><AttentionPanel compact attention={attention} alerts={recentAlerts} arrivedIds={arrivedAlerts} assigned={assigned} />
+        {alertCounts.status === 'error' && <SectionError title="Alert counts unavailable" error={alertCounts.error} onRetry={alertCounts.retry} />}
+        <RefreshNotice error={alertCounts.refreshError} onRetry={alertCounts.retry} />
+        {alertsError && <SectionError title="Recent alerts unavailable" error={alertsError} onRetry={refreshApplicationData} />}</>}
   </DashboardCard>;
 
   const categoryCard = <DashboardCard id="category-heading" className="area-categories" title="Top categories" refreshing={categories.refreshing}
-    description={categories.data?.scope === 'ASSIGNED' || assigned ? 'Your assigned transactions by category.' : 'Transactions by recorded business category.'}>
+>
     <Section resource={categories} title="Category totals" skeleton="rows">
-      {() => <CategoryInsights model={categoryModel} selected={category} onSelect={setCategory} assigned={assigned} />}
+      {() => <CategoryInsights compact model={categoryModel} selected={category} onSelect={setCategory} assigned={assigned} />}
     </Section>
   </DashboardCard>;
 
   const recentCard = <DashboardCard id="recent-transactions-heading" className="area-recent dash-card-flush" refreshing={recent.refreshing}
     title={assigned ? 'Recent assigned transactions' : 'Recent transactions'}
-    description={assigned ? 'Latest payments linked to your assigned work.' : 'Latest evaluated payments.'}
     actions={<>
       {selectedCategory && <button type="button" className="filter-chip" onClick={() => setCategory('')} aria-label={`Clear category filter ${selectedCategory.name}`}>
         {selectedCategory.name}<XIcon width={13} height={13} aria-hidden="true" />
@@ -150,57 +149,46 @@ export default function Dashboard() {
   </DashboardCard>;
 
   return (
-    <div className={`page dashboard-page${assigned ? ' is-assigned' : ''}`}>
+    <div className={`page dashboard-page dashboard-compact${assigned ? ' is-assigned' : ''}`}>
       {header}
       {canRun && liveOpen && <LiveTransactionDialog onClose={() => setLiveOpen(false)} onCreated={refreshApplicationData} alerts={alerts} />}
       {assigned && summaryData?.totalTransactions === 0 && <p className="dash-callout" role="status">No transactions currently assigned to you. Review your <Link to="/alerts">Alerts</Link> or <Link to="/cases">Cases</Link>.</p>}
       {kpis}
-      <InsightsStrip insights={insights} />
-
-      {assigned ? <div className="dash-grid is-assigned">
+      <div className={`dash-grid is-compact${assigned ? ' is-assigned' : ''}`}>
         {distribution}
         {attentionCard}
-        {categoryCard}
-        {recentCard}
-        <DashboardCard id="work-heading" className="area-work" title="Your work" description="Open the queues assigned to you.">
-          <WorkShortcuts attention={attention} />
-        </DashboardCard>
-      </div> : <div className={`dash-grid${analytics.data === null && analytics.status === 'error' ? ' has-analytics-error' : ''}`}>
-        {distribution}
-        {analytics.data === null && analytics.status === 'error' ? <DashboardCard id="risk-analytics-heading" className="area-analytics-error" title="Risk analytics">
+        {!assigned && (analytics.data === null && analytics.status === 'error' ? <DashboardCard id="risk-analytics-heading" className="area-analytics-error" title="Risk analytics">
           <SectionError title="Risk analytics unavailable" error={analytics.error} onRetry={analytics.retry} />
         </DashboardCard> : <>
-          <DashboardCard id="risk-trend-heading" className={`area-trend${analyticsStale}`} title="Risk trend" refreshing={analytics.refreshing}
-            description="Daily average risk score from recorded evaluations." actions={<PeriodControl value={period} onChange={setPeriod} />}>
+          <DashboardCard id="rule-violations-heading" className={`area-rules${analyticsStale}`} title="Control violations" refreshing={analytics.refreshing}
+            actions={hasPermission(effectiveRole, PERMISSIONS.VIEW_AUDIT_RULES) ? <ViewLink to="/audit-rules">Audit rules</ViewLink> : null}>
+            <Section resource={analytics} title="Control violations" skeleton="rows">
+              {() => <RuleViolations compact ranking={ranking} period={shownPeriod} />}
+            </Section>
+            <span className="dash-period-label">{periodLabel(shownPeriod)}</span>
+          </DashboardCard>
+          <DashboardCard id="coverage-heading" className={`area-coverage${analyticsStale}`} title="Evaluation coverage" refreshing={analytics.refreshing}>
+            <Section resource={analytics} title="Evaluation coverage" skeleton="rows">
+              {() => <Coverage compact coverage={coverage} />}
+            </Section>
+          </DashboardCard>
+          {trend?.observations.length >= 3 && <DashboardCard id="risk-trend-heading" className={`area-trend${analyticsStale}`} title="Risk trend" refreshing={analytics.refreshing}
+            actions={<PeriodControl value={period} onChange={setPeriod} />}>
             <Section resource={analytics} title="Risk trend">
               {() => <><RiskTrend trend={trend} period={shownPeriod} /><TrendSummary trend={trend} /></>}
             </Section>
-          </DashboardCard>
-          <DashboardCard id="rule-violations-heading" className={`area-rules${analyticsStale}`} title="Control violations" refreshing={analytics.refreshing}
-            description={`Failed accounting-control results, ${periodLabel(shownPeriod)}.`}
-            actions={hasPermission(effectiveRole, PERMISSIONS.VIEW_AUDIT_RULES) ? <ViewLink to="/audit-rules">Audit rules</ViewLink> : null}>
-            <Section resource={analytics} title="Control violations" skeleton="rows">
-              {() => <RuleViolations ranking={ranking} period={shownPeriod} />}
+          </DashboardCard>}
+          {activity && (activity.alerts > 0 || activity.closed > 0) && <DashboardCard id="activity-heading" className={`area-activity${analyticsStale}`} title="Audit outcomes"
+            refreshing={analytics.refreshing} actions={hasPermission(effectiveRole, PERMISSIONS.VIEW_REPORTS) ? <ViewLink to="/reports?type=business">Reports</ViewLink> : null}>
+            <Section resource={analytics} title="Audit outcomes" skeleton="rows">
+              {() => <AuditActivity compact activity={activity} period={shownPeriod} />}
             </Section>
-          </DashboardCard>
-          <DashboardCard id="coverage-heading" className={`area-coverage${analyticsStale}`} title="Evaluation coverage" refreshing={analytics.refreshing}
-            description="Latest evaluation of every stored transaction.">
-            <Section resource={analytics} title="Evaluation coverage" skeleton="rows">
-              {() => <Coverage coverage={coverage} />}
-            </Section>
-          </DashboardCard>
-        </>}
-        {attentionCard}
-        {analytics.data !== null || analytics.status !== 'error' ? <DashboardCard id="activity-heading" className={`area-activity${analyticsStale}`} title="Audit outcomes"
-          refreshing={analytics.refreshing} description={`Alerts and closed cases, ${periodLabel(shownPeriod)}.`}
-          actions={hasPermission(effectiveRole, PERMISSIONS.VIEW_REPORTS) ? <ViewLink to="/reports?type=business">Reports</ViewLink> : null}>
-          <Section resource={analytics} title="Audit outcomes" skeleton="rows">
-            {() => <AuditActivity activity={activity} period={shownPeriod} />}
-          </Section>
-        </DashboardCard> : null}
-        {categoryCard}
+          </DashboardCard>}
+        </>)}
+        {(categoryModel?.mode === 'ranked' || categories.status === 'error' || categories.refreshError) && categoryCard}
+        {assigned && <DashboardCard id="work-heading" className="area-work" title="Your work"><WorkShortcuts attention={attention} /></DashboardCard>}
         {recentCard}
-      </div>}
+      </div>
     </div>
   );
 }

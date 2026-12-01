@@ -57,7 +57,7 @@ test('local browser: AI Model evidence, runtime provenance, educational example,
       throw new Error(`Browser assertion timed out: ${expression}\n${await evaluate('document.body.innerText')}\n${browserErrors.join('\n')}`);
     };
     const click = async (text) => {
-      await evaluate(`(() => { const button = [...document.querySelectorAll('button,a')].find((el) => el.textContent.trim() === ${JSON.stringify(text)}); if (!button || button.disabled) throw new Error('Button unavailable: ' + ${JSON.stringify(text)}); button.click(); })()`);
+      await evaluate(`(() => { const button = [...document.querySelectorAll('button,a,summary')].find((el) => el.textContent.trim() === ${JSON.stringify(text)}); if (!button || button.disabled) throw new Error('Button unavailable: ' + ${JSON.stringify(text)}); button.click(); })()`);
     };
     const responsive = async (stage) => {
       await evaluate("Promise.all(document.getAnimations().filter(animation => animation.effect.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {})))");
@@ -75,12 +75,15 @@ test('local browser: AI Model evidence, runtime provenance, educational example,
     const navigate = (path) => evaluate(`(() => { history.pushState({}, '', ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent('popstate')); })()`);
     const text = () => evaluate('document.body.innerText');
     await cdp('Page.navigate', { url: `${origin}/ai-model` });
-    await waitFor("document.body.innerText.includes('Ready for inference')");
+    await waitFor("document.querySelector('.model-active-strip .badge')?.textContent==='Ready'");
+    assert.equal(await evaluate("document.querySelector('.model-all-details').open"),false);
+    await responsive('simple-model');
+    await click('View technical details');
     assert.match(await text(), /Repository evaluation evidence/i);
     assert.match(await text(), /90.74%/);
     assert.equal(await evaluate("document.querySelectorAll('.model-pipeline li').length"), 7);
     await responsive('retail-model');
-    await evaluate("document.querySelector('.model-technical summary').click()");
+    await evaluate("[...document.querySelectorAll('.model-technical summary')].find(el=>el.textContent.includes('Explore features')).click()");
     await responsive('technical-evidence');
     assert.match(await text(), /Hour and weekday/);
     assert.equal(await evaluate("[...document.querySelectorAll('.model-page button,.model-page a,.model-page input,.model-page summary')].filter(el=>el.checkVisibility()).every(el=>el.getBoundingClientRect().height>=44)"), true);
@@ -96,7 +99,7 @@ test('local browser: AI Model evidence, runtime provenance, educational example,
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.model-pipeline li')).animationName"), 'none');
     await evaluate("window.fixture.model = {model_version:'payments-primary-no-calendar-1.0.0',model_status:'READY',ai_score_interpretation:'Rank relative to Fit payments'}");
     await navigate('/'); await waitFor("document.querySelector('h1')?.textContent==='Dashboard'");
-    await navigate('/ai-model'); await waitFor("document.body.innerText.includes('199,092')");
+    await navigate('/ai-model'); await waitFor("document.querySelector('.model-active-strip .badge')?.textContent==='Ready'"); await click('View technical details'); await waitFor("document.body.innerText.includes('199,092')");
     const runtime = await evaluate("document.querySelector('.model-runtime').innerText");
     assert.match(runtime, /49,614/); assert.doesNotMatch(runtime, /87.04%|90.74%|3.45%/);
     await responsive('payments-model');
@@ -106,13 +109,13 @@ test('local browser: AI Model evidence, runtime provenance, educational example,
     await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await waitFor("!document.querySelector('[role=dialog]')");
     await evaluate('window.fixture.modelFails=true');
-    await navigate('/ai-model'); await waitFor("document.body.innerText.includes('Runtime model status unavailable')");
+    await navigate('/ai-model'); await waitFor("document.querySelector('.model-active-strip').innerText.includes('Status unavailable')");
     assert.doesNotMatch(await evaluate("document.querySelector('.model-runtime').innerText"), /Ready for inference|payments-primary/);
     await responsive('unavailable-model');
     await evaluate('window.fixture.modelFails=false;window.fixture.model={enabled:false}');
-    await click('Refresh model status'); await waitFor("document.body.innerText.includes('Runtime model status unavailable')");
+    await click('Refresh model status'); await waitFor("document.querySelector('.model-active-strip').innerText.includes('Status unavailable')");
     await evaluate("window.fixture.model={model_version:'1.0.0',model_status:'READY'}");
-    await click('Refresh model status'); await waitFor("document.body.innerText.includes('Ready for inference')");
+    await click('Refresh model status'); await waitFor("document.querySelector('.model-active-strip .badge')?.textContent==='Ready'");
     await evaluate("window.fixture.change('AUDITOR','auditor')");
     await waitFor("document.body.innerText.includes('Access Denied')");
     assert.equal(await evaluate("!!document.querySelector('a[href=\"/ai-model\"]')"), false);
@@ -120,7 +123,7 @@ test('local browser: AI Model evidence, runtime provenance, educational example,
     await navigate('/ai-model'); await waitFor("document.body.innerText.includes('Access Denied')");
     assert.equal(await evaluate("window.fixture.calls.filter(c=>c.path==='/system/dataset').length"), reads);
     await evaluate("window.fixture.change('SUPERVISOR','supervisor')");
-    await navigate('/ai-model'); await waitFor("document.body.innerText.includes('Ready for inference')");
+    await navigate('/ai-model'); await waitFor("document.querySelector('.model-active-strip .badge')?.textContent==='Ready'");
     assert.equal(await evaluate("!!document.querySelector('a[href=\"/ai-model\"]')"), true);
     assert.deepEqual(browserErrors, []);
   } finally {

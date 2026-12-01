@@ -106,7 +106,7 @@ export default function TeamActivity() {
 
   return (
     <div className="page team-activity-page">
-      <PageHeader title="Team Activity" description="Workload and recent actions for your audit team."
+      <PageHeader title="Team Activity"
         actions={effectiveRole === 'ADMIN' && teams.length > 0 && <SelectField label="Team" value={teamId} onChange={setTeamId}
           options={[{ value: '', label: 'All teams' }, ...teams.map((team) => ({ value: team.id, label: team.name }))]} />} />
       {error && <p role="alert" className="inline-alert">{error}</p>}

@@ -28,13 +28,17 @@ class AlertConnectionManager:
         await self.publish_changed(occurred_at=alert.get("created_at"))
 
     async def publish_changed(self, *, occurred_at: str | None = None) -> None:
-        event = {
-            # The stream is an invalidation signal. Alert rows are always loaded
-            # through the actor-scoped REST endpoint so a socket cannot bypass
-            # team and assignment visibility rules.
-            "type": "alerts.changed",
-            "occurred_at": occurred_at,
-        }
+        # The stream is an invalidation signal. Alert rows are always loaded
+        # through the actor-scoped REST endpoint so a socket cannot bypass
+        # team and assignment visibility rules.
+        await self._broadcast({"type": "alerts.changed", "occurred_at": occurred_at})
+
+    async def publish_cases_changed(self) -> None:
+        # Payload-free: no case id, author or text. An open case page reloads
+        # its own bundle through the authorized REST endpoint.
+        await self._broadcast({"type": "cases.changed"})
+
+    async def _broadcast(self, event: dict[str, Any]) -> None:
 
         connections = list(self._connections)
 

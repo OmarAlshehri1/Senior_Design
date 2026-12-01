@@ -33,7 +33,7 @@ test('local browser: reports by role, generation, failures, exports, history, fe
     // Admin: all three report types; Business report opens the latest saved report.
     await cdp('Page.navigate', { url: `${origin}/reports` });
     await waitFor("document.querySelector('.report-document')");
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.report-type strong')].map(n => n.textContent)"), ['Business report', 'Daily audit summary', 'Feed summary']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.report-type strong')].map(n => n.textContent)"), ['Business report', 'Daily audit summary', 'Analysis Summary']);
     const page = await text();
     assert.match(page, /29 Nov 2026/);
     assert.match(page, /Organization/);
@@ -109,6 +109,7 @@ test('local browser: reports by role, generation, failures, exports, history, fe
     await evaluate("document.querySelector('a.report-type[href=\"/feed-review?view=summary\"]').click()");
     await waitFor("document.querySelector('[data-summary-count=transactions]')");
     assert.equal(new URL(await evaluate('location.href')).searchParams.get('view'), 'summary');
+    await evaluate("document.querySelector('.feed-summary .view-help summary').click()");
     const feed = await evaluate("document.querySelector('.feed-summary').innerText");
     assert.match(feed, /not part of Business Reports or the main Dashboard/);
     assert.match(feed, /Whole source/);
@@ -136,7 +137,7 @@ test('local browser: reports by role, generation, failures, exports, history, fe
     // Supervisor: team-scoped business report, no daily summaries.
     await cdp('Page.navigate', { url: `${origin}/reports?role=SUPERVISOR&type=daily` });
     await waitFor("document.querySelector('.report-document')");
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.report-type strong')].map(n => n.textContent)"), ['Business report', 'Feed summary']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.report-type strong')].map(n => n.textContent)"), ['Business report', 'Analysis Summary']);
     assert.match(await text(), /Team · Riyadh audit team/);
     assert.equal(await calls('GET', '/reports'), 0, 'Supervisor never requests Admin daily summaries');
 

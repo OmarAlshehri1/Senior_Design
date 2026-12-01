@@ -6,6 +6,7 @@ import Forbidden from './Forbidden.jsx';
 import { modelMetadataService } from '../services/modelMetadataService.js';
 import { RETAIL_EVIDENCE as retail, PAYMENTS_EVIDENCE as payments, percent, exampleRisk } from '../model/modelEvidence.js';
 import '../styles/model.css';
+import CompanyLearning from '../model/CompanyLearning.jsx';
 import { useWorkspace } from '../workspace/WorkspaceProvider.jsx';
 
 const count = (value) => value.toLocaleString('en-US');
@@ -62,9 +63,9 @@ export function ModelExample() {
   </Panel>;
 }
 
-export function ModelEvidence({ metadata = null, loading = false, retry = () => {} }) {
+export function TechnicalEvidence({ metadata = null, loading = false, retry = () => {} }) {
   return <div className="page model-page">
-    <PageHeader title="AI Model" description="Anomaly detection model and evaluation evidence." />
+
     <div className="model-hero">
       <section className="model-identity" aria-labelledby="retail-model-title"><p className="model-kicker">Repository evaluation evidence · Retail</p><h2 id="retail-model-title">Isolation Forest</h2><p className="model-lead">A second perspective on financial risk.</p><p>Learn patterns in historical transactions, rank unusual behavior, and combine that signal with explainable accounting controls.</p><dl className="model-facts"><div><dt>Evidence version</dt><dd>{retail.model_version}</dd></div><div><dt>Model type</dt><dd>Unsupervised anomaly detection</dd></div><div><dt>Training method</dt><dd>Offline controlled training</dd></div></dl></section>
       <RuntimeModelCard metadata={metadata} loading={loading} retry={retry} />
@@ -97,6 +98,23 @@ export function ModelEvidence({ metadata = null, loading = false, retry = () => 
     </Panel>
     <ModelExample />
     <details className="model-technical"><summary>Explore features &amp; technical evidence</summary><div className="model-technical-body"><h2>What the retail model learns from</h2><ul><li>Log amount and amount relative to approval limit.</li><li>Hour and weekday encoded as cyclical signals.</li><li>Category, currency and approver role.</li><li>Whether creator and approver are the same actor; identities are not features.</li><li>Duplicate-payment history count.</li><li>Historical transaction count and total amount in the invoice-splitting window.</li><li>Authoritative vendor registration and active status.</li><li>Availability indicators for missing values and context.</li></ul><p>Labels are used for splitting and evaluation, not as model inputs. These retail features do not describe the separate Payments model.</p><dl className="model-facts"><div><dt>Evidence version</dt><dd>{retail.model_version}</dd></div><div><dt>Evaluation threshold</dt><dd>{retail.threshold}</dd></div><div><dt>Metrics source</dt><dd>Retail Isolation Forest v1 metrics</dd></div><div><dt>Training implementation</dt><dd>Offline anomaly model training script</dd></div></dl><p>Evaluation evidence is a repository snapshot, not a live training report. No authoritative training timestamp is published.</p></div></details>
+  </div>;
+}
+
+export function ModelEvidence({ metadata = null, loading = false, retry = () => {} }) {
+  const { selectConnected } = useWorkspace();
+  const ready = metadata?.status === 'READY';
+  const knownModel = metadata?.version === retail.model_version || metadata?.version === payments.version;
+  return <div className="page model-page model-simple-page">
+    <PageHeader title="AI Model" />
+    <section className="model-active-strip" aria-label="Active model">
+      <div><p className="model-kicker">Active model</p><h2>{knownModel ? 'Isolation Forest' : metadata?.version ? 'Anomaly detection model' : 'Model status unavailable'}</h2><p>Detects unusual transaction patterns using historical behavior.</p></div>
+      <div role="status"><Badge tone={ready ? 'low' : 'neutral'}>{loading ? 'Checking model…' : ready ? 'Ready' : metadata?.status ? 'Not ready' : 'Status unavailable'}</Badge>{!loading && !metadata?.status && <button type="button" className="btn btn-secondary" onClick={retry}>Refresh model status</button>}</div>
+    </section>
+    <CompanyLearning />
+    <section className="model-weighting" aria-label="Risk contribution"><div><span>Accounting Rules</span><strong>60%</strong></div><span aria-hidden="true">+</span><div><span>AI Pattern Score</span><strong>40%</strong></div><span aria-hidden="true">=</span><div><span>Final Risk</span><strong>Human review</strong></div></section>
+    <div className="model-primary-action"><Link className="btn btn-primary" to="/" state={{openLiveTransaction:true}} onClick={()=>selectConnected()}>Run live transaction</Link></div>
+    <details className="model-technical model-all-details"><summary>View technical details</summary><TechnicalEvidence metadata={metadata} loading={loading} retry={retry} /></details>
   </div>;
 }
 

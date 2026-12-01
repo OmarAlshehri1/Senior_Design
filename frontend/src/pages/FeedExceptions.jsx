@@ -1,3 +1,4 @@
+import CompanyDataSteps from '../components/feed/CompanyDataSteps.jsx';
 import { formatDateOnly, formatTimestamp } from '../utils/dateTime.js';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../services/apiClient.js';
@@ -96,8 +97,9 @@ export default function FeedExceptions({ source }) {
   }
 
   return <section aria-label="Exception review">
-    <h2>Exception review</h2>
-    <p>Transactions with saved FAILED rule outcomes. Review decisions do not change rule outcomes or establish fraud.</p>
+    <h2 className="sr-only">Exceptions</h2>
+    <CompanyDataSteps source={source} active="exceptions" />
+    <details className="view-help"><summary>About exceptions</summary><p>Uploaded exceptions are separate from connected application alerts. Review decisions do not change saved rule outcomes or establish fraud.</p></details>
     {busy && <p role="status">{busy}</p>}
     <FeedCollectionState name="exceptions" loading={loading} refreshing={refreshing} error={error} empty={result?.items.length === 0} onRetry={() => setRevision((n) => n + 1)}>
     {result && <>

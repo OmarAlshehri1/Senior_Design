@@ -38,7 +38,7 @@ const actions = {
   CASE_REASSIGNED: 'Reassigned case', CASE_STATUS_CHANGED: 'Changed case status', CASE_ESCALATED: 'Escalated case',
   CASE_CLOSURE_REQUESTED: 'Requested case closure', CASE_CLOSURE_APPROVED: 'Approved case closure',
   CASE_CLOSURE_REJECTED: 'Rejected case closure', CASE_CLOSED: 'Closed case',
-  EVIDENCE_ADDED: 'Added evidence', EVIDENCE_REJECTED: 'Rejected evidence', CASE_COMMENT_ADDED: 'Commented on case',
+  EVIDENCE_ADDED: 'Added evidence', EVIDENCE_REJECTED: 'Rejected evidence', CASE_COMMENT_ADDED: 'Commented on case', CASE_PARTICIPANT_ADDED: 'Added collaborator', CASE_PARTICIPANT_REMOVED: 'Removed collaborator',
   SLA_OVERDUE: 'Review overdue', ORGANIZATION_SETTINGS_UPDATED: 'Updated organization settings',
 };
 export function eventLabel(code) {

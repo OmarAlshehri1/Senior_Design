@@ -88,7 +88,8 @@ export function TrendSummary({ trend }) {
   </dl>;
 }
 
-export function RiskTrend({ trend, period }) {
+export function RiskTrend({ trend, period, compact = false }) {
+  if (compact && trend.observations.length < 3) return <DashboardEmpty title={trend.observations.length ? `${trend.observations.length} days with observations` : 'No recent risk observations'} />;
   if (!trend.observations.length) return <DashboardEmpty title={`No risk observations in the ${periodLabel(period)}.`}>
     {period !== '90_DAYS' ? 'Try a longer period. ' : ''}Days are plotted only when evaluations were recorded.</DashboardEmpty>;
   return <>
@@ -111,9 +112,10 @@ function MiniColumns({ daily, label }) {
   </div>;
 }
 
-export function RuleViolations({ ranking, period }) {
+export function RuleViolations({ ranking, period, compact = false }) {
   const [open, setOpen] = useState(null);
   const baseId = useId();
+  if (compact && ranking.total === 0) return <div className="dash-controls-clear"><p><CheckShieldIcon width={18} height={18} aria-hidden="true" />No control violations</p><ul>{ranking.items.map((rule) => <li key={rule.ruleKey}>{rule.ruleName}<span className="sr-only">: 0 violations</span></li>)}</ul></div>;
   if (ranking.total === 0) return <>
     <DashboardEmpty title={`No control violations in the ${periodLabel(period)}.`}>All five accounting controls are listed below with zero failed results.</DashboardEmpty>
     <ol className="rule-ranking is-quiet">{ranking.items.map((rule) => <li key={rule.ruleKey}><span className="rule-name">{rule.ruleName}</span><span className="rule-count">0</span></li>)}</ol>
@@ -144,26 +146,26 @@ export function RuleViolations({ ranking, period }) {
   </ol>;
 }
 
-export function Coverage({ coverage }) {
+export function Coverage({ coverage, compact = false }) {
   if (!coverage) return <DashboardEmpty title="Coverage is unavailable." />;
   if (coverage.total === 0) return <DashboardEmpty title="No stored transactions to evaluate yet." />;
   return <div className="coverage">
-    <p className="coverage-headline"><strong>{formatPercent(coverage.fullPercent)}</strong> fully evaluated by all five controls</p>
+    <p className="coverage-headline"><strong>{formatPercent(coverage.fullPercent)}</strong> {compact ? 'fully evaluated' : 'fully evaluated by all five controls'}</p>
     <div className="coverage-bar" role="img" aria-label={coverage.parts.map((part) => `${part.label}: ${formatCount(part.value)} (${formatPercent(part.percent)})`).join('; ')}>
       {coverage.parts.map((part) => part.percent ? <span key={part.key} className={`is-${part.key}`} style={{ width: `${part.percent}%` }} /> : null)}
     </div>
     <ul className="coverage-legend">
       {coverage.parts.map((part) => <li key={part.key} className={`is-${part.key}`}>
         <span className="coverage-swatch" aria-hidden="true" />
-        <span className="coverage-label">{part.label}<small>{part.description}</small></span>
+        <span className="coverage-label">{compact && part.key === 'partial' ? 'Partial' : part.label}{!compact && <small>{part.description}</small>}</span>
         <span className="coverage-value">{formatCount(part.value)}<small>{formatPercent(part.percent)}</small></span>
       </li>)}
     </ul>
-    {coverage.topReasons.length > 0 && <p className="dash-note">Most common reason a control was skipped: {coverage.topReasons[0].label.toLowerCase()} ({formatCount(coverage.topReasons[0].checks)} checks). Skipped controls are never counted as passed.</p>}
+    {coverage.topReasons.length > 0 && (!compact || coverage.parts.some((part) => part.key !== 'full' && part.value > 0)) && <p className="dash-note">{compact ? <>Skipped: {coverage.topReasons[0].label} · {formatCount(coverage.topReasons[0].checks)} checks</> : <>Most common reason a control was skipped: {coverage.topReasons[0].label.toLowerCase()} ({formatCount(coverage.topReasons[0].checks)} checks). Skipped controls are never counted as passed.</>}</p>}
   </div>;
 }
 
-export function AuditActivity({ activity, period }) {
+export function AuditActivity({ activity, period, compact = false }) {
   return <div className="activity">
     <dl className="activity-stats">
       <div><dt>Alerts created</dt><dd>{formatCount(activity.alerts)}</dd></div>
@@ -171,13 +173,14 @@ export function AuditActivity({ activity, period }) {
       <div className="is-false"><dt>False positives</dt><dd>{formatCount(activity.falsePositives)}</dd></div>
     </dl>
     <MiniColumns daily={activity.daily} label={`Alerts created per day, ${periodLabel(period)}`} />
-    <p className="dash-note">{activity.closed
+    {!compact && <p className="dash-note">{activity.closed
       ? `${formatPercent(activity.confirmationRate)} of the ${formatCount(activity.closed)} cases closed in this period confirmed an issue.`
-      : 'No cases were closed in this period.'} A false positive is a case closed after review without a confirmed issue.</p>
+      : 'No cases were closed in this period.'} A false positive is a case closed after review without a confirmed issue.</p>}
   </div>;
 }
 
-export function CategoryInsights({ model, selected, onSelect, assigned }) {
+export function CategoryInsights({ model, selected, onSelect, assigned, compact = false }) {
+  if (compact && model.mode !== 'ranked') return null;
   if (model.mode === 'empty') return <DashboardEmpty title={assigned ? 'No assigned transactions to group.' : 'No transactions to group yet.'} />;
   if (model.mode === 'single') {
     const item = model.primary;
@@ -205,7 +208,7 @@ export function CategoryInsights({ model, selected, onSelect, assigned }) {
   </>;
 }
 
-export function AttentionPanel({ attention, alerts, arrivedIds, assigned }) {
+export function AttentionPanel({ attention, alerts, arrivedIds, assigned, compact = false }) {
   if (!attention) return <DashboardEmpty title="Alert counts are unavailable." />;
   const parts = [['high', 'High', attention.high], ['medium', 'Medium', attention.medium], ['other', 'Other', attention.other]]
     .filter(([, , value]) => value !== null && (value > 0));
@@ -215,7 +218,7 @@ export function AttentionPanel({ attention, alerts, arrivedIds, assigned }) {
       <strong>{formatCount(attention.active)}</strong>
       <span>{attention.active === 1 ? 'active alert' : 'active alerts'}{assigned ? ' in your queue' : ''}</span>
     </div>
-    {attention.high !== null && attention.active > 0 && <>
+    {attention.high !== null && (compact || attention.active > 0) && <>
       <div className="attention-bar" aria-hidden="true">{parts.map(([key, , value]) => <span key={key} className={`is-${key}`} style={{ width: `${(value / attention.active) * 100}%` }} />)}</div>
       <ul className="attention-split">
         <li className="is-high"><span>High risk</span><strong>{formatCount(attention.high)}</strong></li>
@@ -223,7 +226,7 @@ export function AttentionPanel({ attention, alerts, arrivedIds, assigned }) {
         {attention.other > 0 && <li><span>Other</span><strong>{formatCount(attention.other)}</strong></li>}
       </ul>
     </>}
-    {attention.active === 0 && <p className="dash-note">No active alerts. New alerts appear here as they are raised.</p>}
+    {attention.active === 0 && <p className="dash-note">{compact ? 'No active alerts' : 'No active alerts. New alerts appear here as they are raised.'}</p>}
     {recent.length > 0 && <div className="attention-recent"><h3>Newest</h3><AlertsList alerts={recent} variant="dashboard" arrivedIds={arrivedIds} /></div>}
   </div>;
 }

@@ -59,7 +59,8 @@ test('Dashboard and vendor metrics use subtle assigned-work language only for Au
  const {VendorsTable}=await vite.ssrLoadModule('/src/pages/Vendors.jsx');
  const {VendorProfileContent}=await vite.ssrLoadModule('/src/pages/VendorProfile.jsx');
  assert.match(render(Cards,{assigned:true,summary:{totalTransactions:0}}),/Assigned transactions/);
- assert.match(render(Cards,{summary:{totalTransactions:0}}),/In the current dataset/);
+ assert.match(render(Cards,{summary:{totalTransactions:0}}),/>Transactions<\/dt>/);
+ assert.doesNotMatch(render(Cards,{summary:{totalTransactions:0}}),/Assigned transactions|In the current dataset/);
  assert.match(render(VendorsTable,{assigned:true,vendors:[]}),/Assigned activity/);
  const profile=render(VendorProfileContent,{assigned:true,bundle:{vendor:{id:'v',name:'Registry Vendor'},transactions:[]},can:()=>false});
  assert.match(profile,/No assigned transactions for this vendor/);assert.match(profile,/Registry information remains available/);

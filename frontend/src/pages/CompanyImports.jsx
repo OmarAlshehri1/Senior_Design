@@ -1,3 +1,4 @@
+import CompanyDataSteps from '../components/feed/CompanyDataSteps.jsx';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../services/apiClient.js';
 import { IMPORT_FIELDS, createImportMapping, restoreImportMapping } from '../services/companyImportMapping.js';
@@ -132,12 +133,13 @@ export default function CompanyImports() {
   function optionList() { return <><option value="">Not provided</option>{upload.columns.map((c) => <option key={c}>{c}</option>)}</>; }
 
   return <div className="page feed-review company-imports">
-    <h1>Import company transactions</h1>
-    <p>Upload company records for Feed Review, Feed Exceptions and Feed Summary. Imported feed records remain separate from the main Transactions and Dashboard.</p>
-    <ol className="import-steps" aria-label="Import workflow">{['Select source', 'Upload file', 'Map columns', 'Validate / preview', 'Confirm import', 'Processing', 'Review results'].map((step, index) => {
+    <h1>Import Transactions</h1>
+    <CompanyDataSteps source={source} active="import" />
+    <details className="view-help"><summary>About imports</summary><p>Files are saved to an uploaded workspace. Connected transactions remain separate.</p></details>
+    <details className="import-step-details"><summary>Import steps</summary><ol className="import-steps" aria-label="Import workflow">{['Select source', 'Upload file', 'Map columns', 'Validate / preview', 'Confirm import', 'Processing', 'Review results'].map((step, index) => {
       const current = busy === 'Validating…' ? 3 : confirmed ? (progress?.pending === 0 ? 6 : 5) : preview ? 4 : upload ? 2 : file ? 1 : 0;
       return <li key={step} aria-current={index === current ? 'step' : undefined}><span>{index + 1}</span>{step}</li>;
-    })}</ol>
+    })}</ol></details>
     {busy && <p className="feed-status" role="status">{busy}</p>}
     {error && <p role="alert">{error}</p>}
     {available === null ? error ? <button onClick={() => setRetry((n) => n + 1)}>Retry availability</button> : <p role="status">Checking import availability…</p> : !available

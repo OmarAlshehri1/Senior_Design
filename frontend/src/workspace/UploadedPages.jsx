@@ -13,7 +13,7 @@ const MANAGERS = Object.freeze(['ADMIN', 'SUPERVISOR']);
 export function UploadedExceptions({ sourceId }) {
   return <div className="page feed-review-page uploaded-exceptions">
     <PageHeader eyebrow="Uploaded data" title="Exceptions"
-      description={`Uploaded rows from ${sourceId} that failed at least one accounting control and need review. These are feed exceptions, not application alerts.`} />
+      description="Rule exceptions for this company file." />
     <FeedExceptions key={sourceId} source={sourceId} />
   </div>;
 }
@@ -25,14 +25,14 @@ export function UploadedReports({ sourceId }) {
   const manager = MANAGERS.includes(effectiveRole);
   return <div className="page uploaded-reports">
     <PageHeader eyebrow="Uploaded data" title="Reports"
-      description="Reports for the uploaded company file. Business and Daily reports cover connected data; return to Connected Data to open them." />
-    <section className="panel uploaded-report-guide" aria-label="Available uploaded-data reports">
+      description="Reports for this company file." />
+    <details className="panel uploaded-report-guide" aria-label="Available uploaded-data reports"><summary>Report options &amp; formats</summary>
       <dl className="key-values columns-2">
-        <div><dt>Feed summary report</dt><dd>Processing, control outcomes, departments, currencies and exception review for this source. Download as PDF, Excel or HTML.</dd></div>
+        <div><dt>Analysis Summary</dt><dd>Processing, control outcomes, departments, currencies and exception review for this source. Download as PDF, Excel or HTML.</dd></div>
         <div><dt>Exception evidence export</dt><dd>Open an exception in <Link to="/alerts">Exceptions</Link>, then export its evidence as PDF, Excel or HTML{manager ? '.' : ' (Supervisors and Admins).'}</dd></div>
       </dl>
-    </section>
+    </details>
     {manager ? <FeedSummary key={sourceId} source={sourceId} />
-      : <p className="muted">The source-wide feed summary is available to Supervisors and Admins. Your uploaded records are in <Link to="/transactions">Transactions</Link> and <Link to="/alerts">Exceptions</Link>.</p>}
+      : <p className="muted">Analysis Summary requires Supervisor or Admin access. Your uploaded records are in <Link to="/transactions">Transactions</Link> and <Link to="/alerts">Exceptions</Link>.</p>}
   </div>;
 }

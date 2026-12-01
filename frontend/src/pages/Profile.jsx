@@ -47,7 +47,7 @@ export default function Profile() {
       <div className="page-header profile-page-header">
         <div className="page-header-copy">
           <h1>My Profile</h1>
-          <p className="page-description">Your account, activity and recent sign-ins.</p>
+
         </div>
         {profile.previewRole && (
           <span className={`role-badge role-${profile.previewRole.key.toLowerCase()}`}>
@@ -69,7 +69,6 @@ export default function Profile() {
         <section className="profile-section profile-section-wide" aria-labelledby="account-information-heading">
           <header>
             <h2 id="account-information-heading">Account Information</h2>
-            <p>Details from your organization account.</p>
           </header>
           <dl className="profile-definition-grid">
             <ProfileField label="Name" value={profile.fields.name} />

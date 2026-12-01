@@ -385,8 +385,10 @@ test('notifications persist once per recipient, follow approved scopes, and enfo
     { type: 'ALERT_ASSIGNED', resource_id: teamAlertA },
     { type: 'HIGH_RISK_ALERT', resource_id: teamAlertA },
   ]);
+  // 20261201130000: the assignee of an active MEDIUM/HIGH alert receives the
+  // risk-alert notice (prominent warning); the team Supervisor copy is unchanged.
   assert.deepEqual(await alertNotifications(teamUsers.auditorA), [
-    { type: 'ALERT_ASSIGNED', resource_id: teamAlertA },
+    { type: 'HIGH_RISK_ALERT', resource_id: teamAlertA },
   ]);
   assert.deepEqual(await alertNotifications(teamUsers.auditorB), []);
 

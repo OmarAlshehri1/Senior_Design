@@ -39,7 +39,7 @@ test('company data has its own navigation group and items no longer share icons'
   for (const role of [ROLE_KEYS.ADMIN, ROLE_KEYS.SUPERVISOR, ROLE_KEYS.AUDITOR]) {
     const groups = getNavigationState(role);
     const data = groups.find((group) => group.label === 'Company data');
-    assert.deepEqual(data.links.map((link) => link.label), ['Import transactions', 'Feed Review'], role);
+    assert.deepEqual(data.links.map((link) => link.label), ['Import', 'Uploaded Transactions'], role);
     const icons = groups.flatMap((group) => group.links).filter((link) => ['/ai-model', '/analytics', '/imports', '/feed-review', '/transactions'].includes(link.to)).map((link) => link.icon);
     assert.equal(new Set(icons).size, icons.length, `distinct icons for ${role}`);
     assert.ok(groups.find((group) => group.label === 'Monitoring').links.every((link) => !['/imports', '/feed-review'].includes(link.to)));

@@ -5,7 +5,7 @@ import AppContext from '../context/contextStore.js';
 import { analyticsService } from '../services/analyticsService.js';
 import { PageHeader } from './ui/Layout.jsx';
 import useAuthoritativeResource from '../dashboard/useAuthoritativeResource.js';
-import { auditActivityModel, coverageModel, formatCount, formatPercent, periodLabel, riskTrendModel, ruleViolationRanking } from '../dashboard/dashboardModels.js';
+import { auditActivityModel, coverageModel, formatCount, formatPercent, riskTrendModel, ruleViolationRanking } from '../dashboard/dashboardModels.js';
 import { AuditActivity, Coverage, DashboardCard, DashboardEmpty, PeriodControl, RefreshNotice, RiskTrend, RuleViolations, SectionError, SectionSkeleton, TrendSummary } from '../dashboard/DashboardSections.jsx';
 import '../dashboard/dashboard.css';
 
@@ -60,30 +60,30 @@ function AnalyticsContent() {
 
   return <section className="analytics-page" aria-labelledby="audit-analytics-heading">
     <PageHeader eyebrow="Assurance analytics" title={<span id="audit-analytics-heading">Audit Coverage &amp; Risk Trends</span>}
-      description="Coverage uses the latest saved evaluation of every stored transaction; trends use daily recorded results."
+
       actions={<PeriodControl value={period} onChange={setPeriod} />} />
     {analytics.data === null && analytics.status === 'error'
       ? <div className="dash-card"><SectionError title="Audit analytics unavailable" error={analytics.error} onRetry={analytics.retry} /></div>
       : <div className="dash-grid analytics-grid">
         <DashboardCard id="analytics-trend-heading" className={`area-full${stale}`} title="Risk trend" refreshing={analytics.refreshing}
-          description={`Daily average risk score, ${periodLabel(shownPeriod)}.`}>
-          {body('Risk trend', () => <><RiskTrend trend={trend} period={shownPeriod} /><TrendSummary trend={trend} /></>)}
+          >
+          {body('Risk trend', () => <><RiskTrend compact trend={trend} period={shownPeriod} />{trend.observations.length >= 3 && <TrendSummary trend={trend} />}</>)}
         </DashboardCard>
         <DashboardCard id="analytics-rules-heading" className={`area-rules${stale}`} title="Control violations" refreshing={analytics.refreshing}
-          description={`Failed accounting-control results, ${periodLabel(shownPeriod)}.`}>
-          {body('Control violations', () => <RuleViolations ranking={ranking} period={shownPeriod} />, 'rows')}
+          >
+          {body('Control violations', () => <RuleViolations compact ranking={ranking} period={shownPeriod} />, 'rows')}
         </DashboardCard>
         <DashboardCard id="analytics-coverage-heading" className={`area-coverage${stale}`} title="Evaluation coverage" refreshing={analytics.refreshing}
-          description="Latest evaluation of every stored transaction.">
-          {body('Evaluation coverage', () => <Coverage coverage={coverage} />, 'rows')}
+          >
+          {body('Evaluation coverage', () => <Coverage compact coverage={coverage} />, 'rows')}
         </DashboardCard>
         <DashboardCard id="analytics-controls-heading" className={`area-rules${stale}`} title="Coverage by control" refreshing={analytics.refreshing}
-          description="How many stored transactions each control could evaluate.">
+          >
           {body('Coverage by control', () => <ControlCoverage coverage={analytics.data.coverage} />, 'rows')}
         </DashboardCard>
         <DashboardCard id="analytics-activity-heading" className={`area-coverage${stale}`} title="Audit outcomes" refreshing={analytics.refreshing}
-          description={`Alerts and closed cases, ${periodLabel(shownPeriod)}.`}>
-          {body('Audit outcomes', () => <AuditActivity activity={activity} period={shownPeriod} />, 'rows')}
+          >
+          {body('Audit outcomes', () => activity.alerts || activity.closed ? <AuditActivity compact activity={activity} period={shownPeriod} /> : <p className="dash-note">0 alerts · 0 closed cases</p>, 'rows')}
         </DashboardCard>
       </div>}
   </section>;

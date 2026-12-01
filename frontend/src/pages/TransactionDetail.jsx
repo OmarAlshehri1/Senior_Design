@@ -302,18 +302,16 @@ export default function TransactionDetail() {
         <h2 id="transaction-info-heading" className="sr-only">Transaction Information</h2>
         <dl className="transaction-info-grid">
           <DetailField label="Vendor" value={transaction.vendor} />
-          {hasVendorId && <DetailField label="Vendor ID" value={transaction.vendorId} />}
           <DetailField label="Amount" value={formatAmount(transaction.amount, transaction.currency)} />
           <DetailField label="Date" value={formatDate(transaction.timestamp)} />
           <DetailField label="Time" value={<DateTime value={transaction.timestamp} timeOnly />} />
           <DetailField label="Category" value={transaction.category} />
-          {transactionReference(transaction.id) !== transaction.id && <DetailField label="Transaction ID" value={<span className="reference-text reference-full-id">{transaction.id}</span>} />}
         </dl>
       </section>
 
       <div className="detail-layout">
         <div className="detail-main">
-          <Panel id="risk-summary-heading" title="Risk assessment" description="Final risk combines rule results (60%) with the anomaly model (40%).">
+          <Panel id="risk-summary-heading" title="Risk assessment" description="60% rules + 40% AI">
             <div className="risk-assessment">
               <div className={`risk-score-hero tone-${tone}`}>
                 <span>Final risk score</span>
@@ -398,6 +396,10 @@ export default function TransactionDetail() {
           </Panel>
         </aside>
       </div>
+      <details className="detail-technical panel"><summary>Technical details</summary><dl className="transaction-info-grid">
+        {hasVendorId && <DetailField label="Vendor ID" value={transaction.vendorId} />}
+        <DetailField label="Transaction ID" value={<span className="reference-text reference-full-id">{transaction.id}</span>} />
+      </dl></details>
     </div>
   );
 }

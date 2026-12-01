@@ -172,7 +172,7 @@ test('Dashboard links to Reports only for report-authorized roles and imports ha
   assert.match(dashboard, /hasPermission\(effectiveRole, PERMISSIONS\.VIEW_REPORTS\) \? <ViewLink to="\/reports\?type=business">Reports<\/ViewLink> : null/);
   const { ImportProgress } = await vite.ssrLoadModule('/src/components/feed/FeedResults.jsx');
   const done = { total: 3, inserted: 3, duplicates: 0, completed: 3, pending: 0, blocked: 0, rejected: 0 };
-  assert.match(render(ImportProgress, { source: 'company a', progress: done, canSummarize: true }), /href="\/feed-review\?source_id=company%20a&amp;view=summary"[^>]*>Open Feed Summary/);
-  assert.doesNotMatch(render(ImportProgress, { source: 'company a', progress: done, canSummarize: false }), /Open Feed Summary/);
-  assert.doesNotMatch(render(ImportProgress, { source: 'company a', progress: { ...done, pending: 2 }, canSummarize: true }), /Open Feed Summary/, 'only after processing finishes');
+  assert.match(render(ImportProgress, { source: 'company a', progress: done, canSummarize: true }), /href="\/feed-review\?source_id=company%20a&amp;view=summary"[^>]*>Open Analysis Summary/);
+  assert.doesNotMatch(render(ImportProgress, { source: 'company a', progress: done, canSummarize: false }), /Open Analysis Summary/);
+  assert.doesNotMatch(render(ImportProgress, { source: 'company a', progress: { ...done, pending: 2 }, canSummarize: true }), /Open Analysis Summary/, 'only after processing finishes');
 });

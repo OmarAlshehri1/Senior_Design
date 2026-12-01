@@ -59,5 +59,5 @@ export function navigationLabel(link, workspace) {
 
 export function sourceLabel(source) {
   if (!source) return 'Uploaded data';
-  return `${source.id}${source.active === false ? ' (inactive)' : ''}`;
+  return `${source.label || source.filename || source.name || source.id}${source.active === false ? ' (inactive)' : ''}`;
 }

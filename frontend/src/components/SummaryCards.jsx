@@ -16,18 +16,18 @@ export default function SummaryCards({ summary, riskCounts = null, attention = n
     ? `${formatCount(attention.high)} high · ${formatCount(attention.medium)} medium` : null;
   const items = [
     { key: 'total', label: assigned ? 'Assigned transactions' : 'Transactions', value: summary && formatCount(total), tone: 'primary',
-      hint: assigned ? 'Linked to your audit work' : 'In the current dataset' },
+      hint: null },
     { key: 'evaluated', label: 'Evaluated', value: summary && formatCount(summary.transactionsEvaluated), tone: 'low',
-      hint: evaluatedShare !== null ? `${formatPercent(evaluatedShare)} of ${assigned ? 'assigned' : 'all'} transactions` : 'No transactions yet', meter: evaluatedShare },
+      hint: evaluatedShare !== null ? `${formatPercent(evaluatedShare)} evaluated` : 'No transactions yet', meter: evaluatedShare },
     { key: 'high', label: 'High risk', value: summary && formatCount(summary.highRiskTransactions), tone: 'high',
       hint: highShare !== null ? `${formatPercent(highShare)} of evaluated` : 'None evaluated yet', meter: highShare },
     { key: 'alerts', label: assigned ? 'Assigned alerts' : 'Active alerts', value: summary && formatCount(summary.activeAlerts), tone: 'medium',
-      hint: assigned ? 'Active and assigned to you' : breakdown ?? 'Awaiting review in your scope' },
+      hint: breakdown },
   ];
   const secondary = summary ? [
     riskCounts && { label: 'Medium risk', value: formatCount(riskCounts.medium), detail: scored ? formatPercent(percentOf(riskCounts.medium, scored)) : null },
     riskCounts && { label: 'Low risk', value: formatCount(riskCounts.low), detail: scored ? formatPercent(percentOf(riskCounts.low, scored)) : null },
-    { label: 'Average risk score', value: isCount(summary.averageRiskScore) && summary.transactionsEvaluated ? formatScore(summary.averageRiskScore) : '—', detail: 'out of 100' },
+    { label: 'Average risk score', value: isCount(summary.averageRiskScore) && summary.transactionsEvaluated ? formatScore(summary.averageRiskScore) : '—', detail: '/100' },
   ].filter(Boolean) : [];
 
   return <section className="kpi-section" aria-label="Audit overview" aria-busy={loading || undefined}>

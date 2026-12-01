@@ -17,7 +17,7 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
   const { origin, cdp, evaluate, waitFor, settle, navigate, browserErrors, pause } = session;
   const text = () => evaluate('document.body.innerText');
   const calls = (filter) => evaluate(`window.fixture.calls.filter(c => ${filter}).length`);
-  const clickText = (label, scope = 'document') => evaluate(`(() => { const el = [...${scope}.querySelectorAll('button,a')].find(n => n.textContent.trim() === ${JSON.stringify(label)} || n.getAttribute('aria-label') === ${JSON.stringify(label)}); if (!el || el.disabled) throw new Error('Unavailable: ' + ${JSON.stringify(label)}); el.click(); })()`);
+  const clickText = (label, scope = 'document') => evaluate(`(() => { const el = [...${scope}.querySelectorAll('button,a,summary')].find(n => n.textContent.trim() === ${JSON.stringify(label)} || n.getAttribute('aria-label') === ${JSON.stringify(label)}); if (!el || el.disabled) throw new Error('Unavailable: ' + ${JSON.stringify(label)}); el.click(); })()`);
   const setValue = (selector, value) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); })()`);
   // Identity switches happen on the Dashboard (every role may open it), then navigate.
   const as = async (who, path) => {
@@ -137,15 +137,27 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
     assert.equal(await evaluate("[...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Return to Connected Data').length"), 1, 'one Return action, in the workspace bar');
     await viewports('uploaded-dashboard');
     await viewports('uploaded-dashboard-lower', () => evaluate("document.querySelector('.area-rules').scrollIntoView({ block: 'start' })"));
+    // A fully processed, zero-exception upload with one category has no empty review/category cards.
+    await evaluate("window.fixture.uploadedSummary = {counts:{transactions:1240,completed:1240,pending:0,blocked:0,other_unprocessed:0,combined_risk_scored:1240,combined_risk_unscored:0,failed_transactions:0,open_exceptions:0,in_review:0,closed_exceptions:0},rules:[],departments:[{category:null,transactions:1240,failed_transactions:0}],currencies:[]}");
+    await clickText('Refresh');
+    await waitFor("!document.querySelector('#uploaded-review') && !document.querySelector('#uploaded-departments')");
+    assert.match(await text(), /1,240/);
+    assert.equal(await calls("c.path === '/dashboard/summary'"), connectedSummaryCalls);
+    await viewports('uploaded-dashboard-quiet');
+    await evaluate('window.fixture.uploadedSummary = null');
+    await clickText('Refresh');
+    await waitFor("document.querySelector('#uploaded-review') && document.querySelector('#uploaded-departments')");
+
     await evaluate('scrollTo(0, 0)');
     await navigate('/transactions');
     await waitFor("document.body.innerText.includes('ACME-1000')");
-    assert.match(await text(), /Uploaded data[\s\S]*Transactions[\s\S]*Rule score[\s\S]*AI score[\s\S]*Combined risk[\s\S]*Risk level[\s\S]*Coverage/);
+    assert.match(await text(), /Uploaded data[\s\S]*Transactions[\s\S]*Risk[\s\S]*Rule Score[\s\S]*AI Score[\s\S]*Status/);
     assert.equal(await evaluate("!!document.querySelector('.feed-review-toolbar')"), false, 'source is fixed by the workspace');
     await viewports('uploaded-transactions');
     await navigate('/alerts');
     await waitFor("document.querySelector('h1')?.textContent === 'Exceptions'");
-    assert.match(await text(), /feed exceptions, not application alerts/i);
+    await clickText('About exceptions');
+    assert.match(await text(), /Uploaded exceptions are separate from connected application alerts/i);
     await navigate('/reports');
     await waitFor("document.querySelector('#feed-summary-heading') && document.querySelector('[data-summary-count=transactions]')");
     await clickText('Download PDF');
@@ -161,6 +173,9 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
 
     // FLOW E: AI lifecycle → live inference → complete live input with prominent timing.
     await navigate('/ai-model');
+    await waitFor("document.querySelector('.model-all-details')");
+    assert.equal(await evaluate("document.querySelector('.model-all-details').open"),false);
+    await clickText('View technical details');
     await waitFor("document.querySelectorAll('.model-pipeline li').length === 7");
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.model-pipeline h3')].map(h => h.textContent)"),
       ['Historical Transactions', 'Feature Preparation', 'Offline Training', 'Validation', 'Testing', 'Approved Model', 'Live Inference']);

@@ -6,7 +6,7 @@ export const readable = (value) => String(value).replaceAll('_', ' ').toLowerCas
 export function RiskBadge({ row }) {
   const level = row.risk_score == null ? null : row.risk_level;
   return <span className={`badge badge-${['HIGH', 'MEDIUM', 'LOW'].includes(level) ? level.toLowerCase() : 'neutral'} badge-risk`}>
-    {level || 'Unscored'}
+    {level ? level[0] + level.slice(1).toLowerCase() : 'Unscored'}
   </span>;
 }
 
@@ -48,9 +48,9 @@ export function ImportProgress({ progress, source, error, onRetry, canSummarize 
     </>}
     <p>Completed means processing finished. Rule coverage, AI availability and combined risk depend on the recorded evidence.</p>
     <div className="import-next-actions">
-      <Link className="btn btn-primary" to={feedReviewPath(source)}>{finished ? 'Review analyzed transactions' : 'Open Feed Review'}</Link>
+      <Link className="btn btn-primary" to={feedReviewPath(source)}>{finished ? 'Review analyzed transactions' : 'Open Uploaded Transactions'}</Link>
       {/* Uploaded rows are reported per source, never in the main Business Reports. */}
-      {finished && canSummarize && <Link className="btn btn-secondary" to={`${feedReviewPath(source)}&view=summary`}>Open Feed Summary</Link>}
+      {finished && canSummarize && <Link className="btn btn-secondary" to={`${feedReviewPath(source)}&view=summary`}>Open Analysis Summary</Link>}
     </div>
   </section>;
 }

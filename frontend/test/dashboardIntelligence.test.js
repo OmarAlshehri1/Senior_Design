@@ -31,7 +31,7 @@ test('KPI cards render backend values, valid percentages only, and no fixed tota
   const { default: Cards } = await vite.ssrLoadModule('/src/components/SummaryCards.jsx');
   const html = text(render(Cards, { summary: { totalTransactions: 12480, transactionsEvaluated: 12410, highRiskTransactions: 532, activeAlerts: 46, averageRiskScore: 31.47 },
     riskCounts: { low: 10004, medium: 1874, high: 532 }, attention: { high: 18, medium: 28 } }));
-  for (const value of ['12,480', '12,410', '532', '46', '99.4% of all transactions', '4.3% of evaluated', '18 high · 28 medium', '31.5']) assert.match(html, new RegExp(value.replace(/[.+]/g, '\\$&')));
+  for (const value of ['12,480', '12,410', '532', '46', '99.4% evaluated', '4.3% of evaluated', '18 high · 28 medium', '31.5']) assert.match(html, new RegExp(value.replace(/[.+]/g, '\\$&')));
   const zero = text(render(Cards, { summary: { totalTransactions: 0, transactionsEvaluated: 0, highRiskTransactions: 0, activeAlerts: 0, averageRiskScore: 0 }, riskCounts: { low: 0, medium: 0, high: 0 } }));
   assert.doesNotMatch(zero, /NaN|Infinity|undefined/);
   assert.match(zero, /No transactions yet/);
@@ -193,4 +193,24 @@ test('trend chart renders an accessible summary, data table and reduced-motion r
   assert.match(html, /<table class="sr-only">[\s\S]*4 Nov 2026[\s\S]*70\.0/);
   const css = await readFile(new URL('../src/dashboard/dashboard.css', import.meta.url), 'utf8');
   assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]*\.trend-line[\s\S]*animation: none/);
+});
+
+test('compact Dashboard controls and coverage keep negative states without explanatory paragraphs', async () => {
+  const { RuleViolations, Coverage, AuditActivity, CategoryInsights } = await vite.ssrLoadModule('/src/dashboard/DashboardSections.jsx');
+  const zeroRules = render(RuleViolations, { compact: true, ranking: ruleViolationRanking(analytics([])), period: '30_DAYS' });
+  assert.match(text(zeroRules), /No control violations/);
+  assert.equal((zeroRules.match(/<li/g) ?? []).length, 5);
+  assert.doesNotMatch(zeroRules, /dash-empty|All five accounting controls are listed/);
+  const coverage = coverageModel({ totalTransactions: 100, fullyEvaluated: 70, partiallyEvaluated: 20, notEvaluated: 10, exclusions: [{ reason: 'MISSING_REQUIRED_FIELDS', transactionCount: 25 }] });
+  const compact = text(render(Coverage, { compact: true, coverage }));
+  assert.match(compact, /70% fully evaluated/);
+  assert.match(compact, /Partial 20 20%/);
+  assert.match(compact, /Not evaluated 10 10%/);
+  assert.match(compact, /Skipped: Missing required fields/);
+  assert.doesNotMatch(compact, /Most common reason|Some controls lacked/);
+  const allFull = { ...coverage, parts: coverage.parts.map(p => ({ ...p, value: p.key === 'full' ? 100 : 0 })) };
+  assert.doesNotMatch(text(render(Coverage, { compact: true, coverage: allFull })), /Skipped:/);
+  const activity = auditActivityModel(analytics([day('2026-11-01', 40, { alerts_created: 3, confirmed_issues: 1 })]));
+  assert.doesNotMatch(render(AuditActivity, { compact: true, activity, period: '30_DAYS' }), /A false positive is|cases closed/);
+  assert.equal(render(CategoryInsights, { compact: true, model: categoryInsightModel({ totalTransactions: 5, items: [{ key: 'null', name: 'Uncategorized', transactions: 5 }] }) }), '');
 });

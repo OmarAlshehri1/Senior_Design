@@ -16,6 +16,9 @@ export async function launchFixtureBrowser({ name, adapter, entry, routes }) {
   const close = async () => {
     socket?.close();
     if (browser && browser.exitCode === null) { const exited = new Promise((resolve) => browser.once('exit', resolve)); browser.kill(); await exited; }
+    // A surviving Chrome helper may inherit stderr after the main process exits.
+    // Release our read pipe as part of cleanup so completed tests can terminate.
+    browser?.stderr?.destroy();
     await vite?.close();
     await rm(profile, { recursive: true, force: true });
   };

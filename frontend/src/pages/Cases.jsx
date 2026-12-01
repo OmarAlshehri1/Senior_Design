@@ -40,7 +40,7 @@ export default function Cases() {
 
   return (
     <div className="page cases-page">
-      <PageHeader title="Cases" description="Investigations in progress, with owner and SLA at a glance."
+      <PageHeader title="Cases" description="Audit investigations"
         actions={can(PERMISSIONS.CREATE_CASE) && <Link className="btn btn-primary" to="/alerts">Create case from an alert</Link>} />
       <FilterBar label="Case filters" summary={summary} activeCount={activeFilters} onClear={clearFilters}>
         <SearchField label="Search cases" value={search} onChange={setSearch} placeholder="Search by case number, title, alert or transaction" />
@@ -63,18 +63,18 @@ export default function Cases() {
 }
 
 export function CasesTable({ items }) {
-  return <div className="table-wrap"><table className="data-table cases-table"><thead><tr><th>Case</th><th>Source</th><th>Priority</th><th>Status</th><th>Assignee</th><th>SLA</th><th>Updated</th><th>Actions</th></tr></thead><tbody>
+  return <div className="table-wrap"><table className="data-table cases-table"><thead><tr><th>Case</th><th>Status</th><th>Priority</th><th>Assignee</th><th>Transaction</th><th>Updated</th><th>SLA</th><th>Actions</th></tr></thead><tbody>
                 {items.map((item) => {
                   const caseStatus = CASE_STATUS_META[item.status];
                   const sla = getSlaPresentation({ slaStatus: item.slaStatus, slaDueAt: item.slaDueAt, completedAt: item.completedAt });
                   return <tr key={item.id}>
-                    <td data-label="Case" className="case-cell"><Link className="case-reference" title={item.reference ?? item.id} to={`/cases/${encodeURIComponent(item.id)}`}>{caseReference(item.reference ?? item.id)}</Link><span className="case-title">{item.title}</span></td>
-                    <td data-label="Source"><span className="source-kind">{item.alertId ? 'Alert' : item.transactionId ? 'Transaction' : '—'}</span><Reference value={item.alertId ?? item.transactionId} /></td>
-                    <td data-label="Priority"><span className={`badge badge-${PRIORITY_TONES[item.priority] ?? 'neutral'}`}>{titleCase(item.priority)}</span></td>
+                    <td data-label="Case" className="case-cell"><Link className="case-reference" title={item.reference ?? item.id} to={`/cases/${encodeURIComponent(item.id)}`}>{caseReference(item.reference ?? item.id)}</Link><span className="case-title">{item.title}</span>{item.viewerIsCollaborator && <span className="badge badge-info case-collab-tag">Collaborator</span>}<span className="secondary-metadata">{item.alertId ? 'Alert' : item.transactionId ? 'Transaction' : 'Source'}: <Reference value={item.alertId ?? item.transactionId} /></span></td>
                     <td data-label="Status"><span className={`badge badge-${WORKFLOW_TONES[caseStatus?.tone] ?? 'neutral'}`}>{caseStatus?.label ?? item.status}</span></td>
-                    <td data-label="Assignee">{item.assignedToName ?? <span className="muted">Unassigned</span>}</td>
-                    <td data-label="SLA"><span className={`sla-text tone-${SLA_TONES[sla.tone] ?? 'neutral'}`}>{sla.label}</span></td>
+                    <td data-label="Priority"><span className={`badge badge-${PRIORITY_TONES[item.priority] ?? 'neutral'}`}>{titleCase(item.priority)}</span></td>
+                    <td data-label="Assignee">{item.assignedToName ?? <span className="muted">Unassigned</span>}{item.collaboratorCount > 0 && <span className="secondary-metadata">+{item.collaboratorCount} {item.collaboratorCount === 1 ? 'collaborator' : 'collaborators'}</span>}</td>
+                    <td data-label="Transaction"><Reference value={item.transactionId} /></td>
                     <td data-label="Updated"><DateTime value={item.updatedAt} compact showZone={false} /></td>
+                    <td data-label="SLA"><span className={`sla-text tone-${SLA_TONES[sla.tone] ?? 'neutral'}`}>{sla.label}</span></td>
                     <td data-label="Actions" className="cell-actions"><Link className="btn btn-secondary btn-sm" to={`/cases/${encodeURIComponent(item.id)}`}>Open</Link></td>
                   </tr>;
                 })}

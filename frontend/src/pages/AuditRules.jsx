@@ -4,6 +4,10 @@ import { toggleExpandedRuleIds } from '../utils/auditRules';
 import { ErrorState, LoadingState } from '../components/RequestStateView.jsx';
 import { UsersIcon, LimitIcon, DuplicateIcon, SplitIcon, GhostIcon } from '../components/icons';
 
+const purposes = {
+  segregationOfDuties: 'Separate creation and approval.', approvalLimit: 'Check amounts against approval limits.',
+  duplicatePayment: 'Identify repeated payments.', invoiceSplitting: 'Review purchases split around limits.', ghostVendor: 'Check vendor registration and activity.',
+};
 const iconMap = {
   segregationOfDuties: UsersIcon,
   approvalLimit: LimitIcon,
@@ -32,7 +36,7 @@ export default function AuditRules() {
       <div className="page-header audit-rules-page-header">
         <div className="page-header-copy">
           <h1>Audit Rules</h1>
-          <p className="page-description">The five controls every payment is checked against. Failed rules raise the risk score.</p>
+          <p className="page-description">Five accounting controls</p>
         </div>
         {rules.length > 0 && <span className="badge badge-neutral">{rules.length} rules active</span>}
       </div>
@@ -54,10 +58,8 @@ export default function AuditRules() {
                 </span>
                 <span className="badge badge-low">{rule.status}</span>
               </div>
-              <span className="rule-id">{rule.id}</span>
               <h2>{rule.name}</h2>
-              <span className="rule-category">{rule.category}</span>
-              <p className="rule-description">{rule.description}</p>
+              <p className="rule-description">{purposes[rule.key] || rule.description}</p>
 
               <button
                 type="button"
@@ -73,6 +75,7 @@ export default function AuditRules() {
               </button>
 
               <div className="rule-details" id={detailsId} hidden={!isExpanded}>
+                <section><h3>Purpose</h3><p>{rule.description}</p><p className="muted">{rule.id} · {rule.category}</p></section>
                 <section aria-labelledby={`${rule.id}-fields-heading`}>
                   <h3 id={`${rule.id}-fields-heading`}>Required Fields</h3>
                   <div className="rule-field-list">

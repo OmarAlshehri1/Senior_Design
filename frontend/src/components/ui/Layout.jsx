@@ -7,7 +7,7 @@ export function PageHeader({ title, description, eyebrow, actions, back, childre
       {back && <Link className="back-link" to={back.to}><ArrowLeftIcon width={15} height={15} aria-hidden="true" />{back.label}</Link>}
       {eyebrow && <p className="page-eyebrow">{eyebrow}</p>}
       <h1>{title}</h1>
-      {description && <p className="page-description">{description}</p>}
+      {description && (typeof description === 'string' && description.length > 90 ? <details className="view-help"><summary>About this view</summary><p className="page-description">{description}</p></details> : <p className="page-description">{description}</p>)}
       {children}
     </div>
     {actions && <div className="page-header-actions">{actions}</div>}

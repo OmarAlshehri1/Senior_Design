@@ -47,6 +47,25 @@ def add_comment(*, actor_id: str, case_id: str, message: str) -> dict:
     return _rpc("add_case_comment", p_actor=actor_id, p_case=case_id, p_message=message)
 
 
+def list_participants(*, actor_id: str, case_id: str) -> dict | None:
+    """Case collaborators; None when the collaboration migration is not applied."""
+    try:
+        result = identity.rpc("list_case_participants", p_actor=actor_id, p_case=case_id)
+    except identity.IdentityError as exc:
+        if exc.code == "AUTH_UNAVAILABLE":
+            return None
+        raise
+    return result if isinstance(result, dict) else None
+
+
+def add_participant(*, actor_id: str, case_id: str, user_id: str) -> dict:
+    return _rpc("add_case_participant", p_actor=actor_id, p_case=case_id, p_user=user_id)
+
+
+def remove_participant(*, actor_id: str, case_id: str, user_id: str) -> dict:
+    return _rpc("remove_case_participant", p_actor=actor_id, p_case=case_id, p_user=user_id)
+
+
 def request_closure(*, actor_id: str, case_id: str, outcome: str, note: str,
                     evidence_summary: str | None) -> dict:
     return _rpc("request_case_closure", p_actor=actor_id, p_case=case_id,

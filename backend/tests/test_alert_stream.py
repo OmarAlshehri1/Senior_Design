@@ -86,3 +86,15 @@ def test_auth_failure_after_peer_disconnect_does_not_escape(monkeypatch):
     peer = DisconnectedPeer()
     asyncio.run(alert_stream(peer))
     assert peer.close_codes == [1008]
+
+
+def test_case_change_signal_carries_no_case_data() -> None:
+    manager = AlertConnectionManager()
+    websocket = FakeWebSocket()
+
+    async def exercise() -> None:
+        await manager.connect(websocket)
+        await manager.publish_cases_changed()
+
+    asyncio.run(exercise())
+    assert websocket.messages == [{"type": "cases.changed"}]

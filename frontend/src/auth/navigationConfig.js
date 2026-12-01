@@ -15,8 +15,8 @@ export const NAVIGATION_GROUPS = Object.freeze([
   Object.freeze({
     label: 'Company data',
     links: Object.freeze([
-      Object.freeze({ to: APPLICATION_ROUTES.COMPANY_IMPORTS, label: 'Import transactions', icon: 'imports', permission: getRoutePermission(APPLICATION_ROUTES.COMPANY_IMPORTS) }),
-      Object.freeze({ to: APPLICATION_ROUTES.FEED_REVIEW, label: 'Feed Review', icon: 'feed-review', permission: getRoutePermission(APPLICATION_ROUTES.FEED_REVIEW) }),
+      Object.freeze({ to: APPLICATION_ROUTES.COMPANY_IMPORTS, label: 'Import', icon: 'imports', permission: getRoutePermission(APPLICATION_ROUTES.COMPANY_IMPORTS) }),
+      Object.freeze({ to: APPLICATION_ROUTES.FEED_REVIEW, label: 'Uploaded Transactions', icon: 'feed-review', permission: getRoutePermission(APPLICATION_ROUTES.FEED_REVIEW) }),
     ]),
   }),
   Object.freeze({
@@ -32,8 +32,8 @@ export const NAVIGATION_GROUPS = Object.freeze([
     label: 'Management',
     links: Object.freeze([
       Object.freeze({ to: APPLICATION_ROUTES.CASES, label: 'Cases', icon: 'cases', permission: getRoutePermission(APPLICATION_ROUTES.CASES) }),
-      Object.freeze({ to: APPLICATION_ROUTES.TEAM_ACTIVITY, label: 'Team Activity', icon: 'team-activity', permission: getRoutePermission(APPLICATION_ROUTES.TEAM_ACTIVITY) }),
-      Object.freeze({ to: APPLICATION_ROUTES.USERS, label: 'User Management', icon: 'user-management', permission: getRoutePermission(APPLICATION_ROUTES.USERS) }),
+      Object.freeze({ to: APPLICATION_ROUTES.TEAM_ACTIVITY, label: 'Team', icon: 'team-activity', permission: getRoutePermission(APPLICATION_ROUTES.TEAM_ACTIVITY) }),
+      Object.freeze({ to: APPLICATION_ROUTES.USERS, label: 'Users', icon: 'user-management', permission: getRoutePermission(APPLICATION_ROUTES.USERS) }),
       Object.freeze({ to: APPLICATION_ROUTES.AUDIT_LOG, label: 'Audit Log', icon: 'audit-log', permission: getRoutePermission(APPLICATION_ROUTES.AUDIT_LOG) }),
     ]),
   }),

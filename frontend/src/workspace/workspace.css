@@ -81,3 +81,10 @@
 @media (min-width: 768px) {
   .feed-review-page.is-workspace .data-table th, .feed-review-page.is-workspace .data-table td { white-space: nowrap; }
 }
+
+.workspace-bar { gap: 10px 16px; padding-block: 8px; }
+.workspace-help { margin-left: auto; max-width: 60ch; }
+.workspace-help[open] { flex: 1 1 100%; order: 3; }
+.workspace-help .workspace-context { margin: 4px 0 10px; }
+.workspace-select > label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); }
+@media (max-width: 767px) { .workspace-help { margin-left: 0; } .workspace-bar .workspace-return { min-height: 44px; } }

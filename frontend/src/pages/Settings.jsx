@@ -60,7 +60,7 @@ export default function Settings() {
       <div className="page-header settings-page-header">
         <div className="page-header-copy">
           <h1>Settings</h1>
-          <p className="page-description">System configuration and audit reference. {isAdmin ? 'You can edit the organization name.' : 'Settings are managed by an administrator.'}</p>
+          <p className="page-description">{isAdmin ? 'You can edit the organization name.' : 'Settings are managed by an administrator.'}</p>
         </div>
       </div>
 
@@ -68,7 +68,6 @@ export default function Settings() {
         <section className="settings-group" aria-labelledby="general-settings-heading">
           <header className="settings-group-header">
             <h2 id="general-settings-heading">General</h2>
-            <p>Organization details and risk classification reference.</p>
           </header>
           <div className="settings-group-grid">
             <article className="settings-panel" aria-labelledby="organization-settings-heading">
@@ -117,7 +116,6 @@ export default function Settings() {
         <section className="settings-group" aria-labelledby="auditing-settings-heading">
           <header className="settings-group-header">
             <h2 id="auditing-settings-heading">Auditing</h2>
-            <p>Control definitions, reporting, and alert requirements.</p>
           </header>
           <div className="settings-group-grid">
             <article className="settings-panel settings-panel-wide" aria-labelledby="rules-settings-heading">
@@ -165,7 +163,6 @@ export default function Settings() {
         <section className="settings-group" aria-labelledby="system-group-heading">
           <header className="settings-group-header">
             <h2 id="system-group-heading">System</h2>
-            <p>Data connections and application information.</p>
           </header>
           <div className="settings-group-grid settings-system-grid">
             <article className="settings-panel" aria-labelledby="integration-settings-heading">

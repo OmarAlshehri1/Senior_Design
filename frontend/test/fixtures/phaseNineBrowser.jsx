@@ -69,7 +69,7 @@ apiClient.get = async (path, options = {}) => {
   if (path === '/transactions/filter-options') return { categories, risk_levels: ['low', 'medium', 'high'], rule_statuses: [], sorts: ['newest'] };
   if (path === '/transactions') { const rows = role === 'AUDITOR' ? auditorRows(f.who) : transactions; return { items: rows.slice(0, q.page_size ?? 10), total: rows.length, page: 1, page_size: q.page_size ?? 10 }; }
   if (path === '/feed-review/sources') return { items: [{ id: SOURCE, active: true }] };
-  if (path === '/feed-review/summary') return role === 'AUDITOR' ? fail(403, 'FORBIDDEN') : summary;
+  if (path === '/feed-review/summary') return role === 'AUDITOR' ? fail(403, 'FORBIDDEN') : (f.uploadedSummary ?? summary);
   if (path === '/feed-review/transactions') return { items: [0, 1, 2].map(feedRow), total: 1240, page: 1, page_size: 25 };
   if (path === '/feed-review/exceptions') return { items: [0].map((i) => ({ ...feedRow(i), review: { status: 'OPEN', version: 0 }, rules: [] })), total: 127, page: 1, page_size: 25 };
   if (path === '/feed-review/exception-teams') return { items: [] };

@@ -28,6 +28,12 @@ export function createCasesService(client = apiClient) {
     async addCaseComment(caseId, message, options = {}) {
       return client.post(`/cases/${encodeURIComponent(caseId)}/comments`, { message }, options);
     },
+    addCaseParticipant(caseId, userId, options = {}) {
+      return client.post(`/cases/${encodeURIComponent(caseId)}/participants`, { user_id: userId }, options);
+    },
+    removeCaseParticipant(caseId, userId, options = {}) {
+      return client.delete(`/cases/${encodeURIComponent(caseId)}/participants/${encodeURIComponent(userId)}`, options);
+    },
     async requestCaseClosure(caseId, input, options = {}) {
       return adaptCase(await client.post(`/cases/${encodeURIComponent(caseId)}/closure-request`, input, options));
     },

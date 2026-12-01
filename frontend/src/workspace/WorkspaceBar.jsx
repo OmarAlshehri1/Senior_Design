@@ -22,18 +22,18 @@ export default function WorkspaceBar() {
       <label htmlFor={id}><FolderIcon width={15} height={15} aria-hidden="true" />Audit data</label>
       <span className="workspace-select-control">
         <select id={id} value={value} onChange={(event) => (event.target.value === CONNECTED_VALUE ? selectConnected() : selectUploaded(event.target.value))}>
-          <option value={CONNECTED_VALUE}>Connected data</option>
-          {sources.map((item) => <option key={item.id} value={item.id}>Uploaded data · {sourceLabel(item)}</option>)}
-          {uploaded && !sources.some((item) => item.id === workspace.sourceId) && <option value={workspace.sourceId}>Uploaded data · {workspace.sourceId}</option>}
+          <option value={CONNECTED_VALUE}>Connected Data</option>
+          {sources.map((item) => <option key={item.id} value={item.id}>Uploaded: {sourceLabel(item)}</option>)}
+          {uploaded && !sources.some((item) => item.id === workspace.sourceId) && <option value={workspace.sourceId}>Uploaded: {workspace.sourceId}</option>}
         </select>
         <ChevronDownIcon width={14} height={14} aria-hidden="true" />
       </span>
     </div>
-    <p className="workspace-context" role="status" aria-live="polite">
+    <details className="workspace-help"><summary>Workspace details</summary><p className="workspace-context">
       {!uploaded ? <span>Application transactions, alerts and cases.</span>
         : page ? <span><strong>{page}</strong> · uploaded records from <strong>{sourceLabel(source)}</strong></span>
           : <span>This page uses connected data. Uploaded data covers Dashboard, Transactions, Exceptions and Reports.</span>}
-    </p>
+    </p></details>
     {uploaded && <button type="button" className="btn btn-primary btn-sm workspace-return" onClick={selectConnected}>Return to Connected Data</button>}
   </section>;
 }

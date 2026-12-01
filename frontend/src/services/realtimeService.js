@@ -13,6 +13,8 @@ export const REALTIME_STATES = Object.freeze({
 export function parseRealtimeMessage(rawMessage) {
   try {
     const event = typeof rawMessage === 'string' ? JSON.parse(rawMessage) : rawMessage;
+    // Case changes are a payload-free signal; open case pages reload via REST.
+    if (event?.type === 'cases.changed') return { type: 'cases.changed' };
     if (!event || !['alerts.changed', 'alert.created'].includes(event.type)) {
       return null;
     }

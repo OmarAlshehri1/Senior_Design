@@ -44,7 +44,7 @@ export default function AuditLog() {
 
   return (
     <div className="page audit-log-page">
-      <PageHeader title="Audit Log" description="Every recorded action, who took it and what happened."
+      <PageHeader title="Audit Log"
         actions={scope && <Badge tone="neutral">{scope === 'TEAM' ? 'Your activity and team events' : 'All activity'}</Badge>} />
 
       <FilterBar label="Audit log filters" summary={summary} activeCount={activeFilters} onClear={clearFilters}>

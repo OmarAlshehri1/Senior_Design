@@ -149,7 +149,8 @@ export function createInvalidationCoalescer(run, {
 
 // Prominent page-top warning for a confirmed MEDIUM/HIGH risk-alert
 // notification. Input is only authoritative REST records that the new-item
-// detector reported; nothing is derived from transaction risk values.
+// detector reported; nothing is derived from transaction risk values. Auditors
+// receive the TRANSACTION form for alerts inside their assigned audit scope.
 export const RISK_WARNING_SEVERITY = Object.freeze({
   [NOTIFICATION_TYPES.HIGH_RISK_ALERT]: 'HIGH',
   [NOTIFICATION_TYPES.MEDIUM_RISK_ALERT]: 'MEDIUM',
@@ -157,7 +158,8 @@ export const RISK_WARNING_SEVERITY = Object.freeze({
 
 export function isRiskWarningNotification(item) {
   const id = typeof item?.resourceId === 'string' ? item.resourceId.trim() : '';
-  return Object.hasOwn(RISK_WARNING_SEVERITY, item?.type ?? '') && item.resourceType === 'ALERT' && id !== '' && isNotificationUnread(item);
+  return Object.hasOwn(RISK_WARNING_SEVERITY, item?.type ?? '') && ['ALERT', 'TRANSACTION'].includes(item.resourceType)
+    && id !== '' && isNotificationUnread(item);
 }
 
 // HIGH outranks MEDIUM; otherwise the newest confirmed record leads. A visible

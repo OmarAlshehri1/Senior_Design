@@ -17,7 +17,7 @@ const iso = (offset) => new Date(Date.UTC(2026, 10, 30) - offset * 86400000).toI
 const RULES = [['segregation_of_duties', 'Segregation of Duties'], ['approval_limits', 'Approval Limits'], ['duplicate_payment', 'Duplicate Payments'], ['invoice_splitting', 'Invoice Splitting'], ['ghost_vendors', 'Ghost Vendors']];
 const f = window.fixture = {
   calls: [], holds: [], hold: new Set(), fail: new Set(params.get('fail')?.split(',').filter(Boolean) ?? []), empty: params.get('empty') === '1',
-  total: 12480, saved: [],
+  total: 12480, saved: [], quiet: params.get('quiet') === '1',
 };
 f.release = () => f.holds.splice(0).forEach((resolve) => resolve());
 f.emit = () => realtimeService.emit({ type: 'alerts.changed' });
@@ -30,7 +30,7 @@ function analytics(period) {
   const days = Number(period.split('_')[0]);
   const risk = [], rules = [];
   for (let offset = days - 1; offset >= 0; offset -= 1) {
-    const has = !f.empty && observed(offset);
+    const has = !f.empty && !f.quiet && observed(offset);
     const date = iso(offset);
     risk.push({ date, average_risk_score: has ? Math.round((30 + ((offset * 7) % 23) + (offset === 24 ? 18 : 0)) * 100) / 100 : null,
       high_risk_transactions: has ? 3 + (offset % 4) : 0, medium_risk_transactions: has ? 9 + (offset % 5) : 0, low_risk_transactions: has ? 60 + offset : 0,
@@ -39,11 +39,11 @@ function analytics(period) {
   }
   return { period_days: days, period_start: iso(days - 1), period_end: iso(-1),
     coverage: f.empty ? { total_transactions: 0, fully_evaluated: 0, partially_evaluated: 0, not_evaluated: 0, coverage_percent: 0, by_rule: [], exclusions: [] }
-      : { total_transactions: f.total, fully_evaluated: f.total - 1310, partially_evaluated: 1076, not_evaluated: 234, coverage_percent: 98.13, by_rule: [],
-        exclusions: [{ rule_key: 'approval_limits', reason: 'MISSING_REQUIRED_FIELDS', transaction_count: 1180 }, { rule_key: 'ghost_vendors', reason: 'RULE_CONTEXT_UNAVAILABLE', transaction_count: 310 }] },
+      : { total_transactions: f.total, fully_evaluated: f.quiet ? f.total : f.total - 1310, partially_evaluated: f.quiet ? 0 : 1076, not_evaluated: f.quiet ? 0 : 234, coverage_percent: 98.13, by_rule: [],
+        exclusions: f.quiet ? [] : [{ rule_key: 'approval_limits', reason: 'MISSING_REQUIRED_FIELDS', transaction_count: 1180 }, { rule_key: 'ghost_vendors', reason: 'RULE_CONTEXT_UNAVAILABLE', transaction_count: 310 }] },
     risk_trends: risk, rule_violation_trends: rules };
 }
-const categories = () => (f.empty ? { items: [], total_transactions: 0, scope: 'ORGANIZATION' } : role === 'AUDITOR'
+const categories = () => (f.quiet ? { items: [{category:null,transactions:f.total,high_risk_transactions:532}],total_transactions:f.total,scope:'ORGANIZATION' } : f.empty ? { items: [], total_transactions: 0, scope: 'ORGANIZATION' } : role === 'AUDITOR'
   ? { items: [{ category: 'Office Supplies', transactions: 2, high_risk_transactions: 1 }, { category: null, transactions: 1, high_risk_transactions: 0 }], total_transactions: 3, scope: 'ASSIGNED' }
   : { items: [['Office Supplies', 4200, 120], ['Inventory', 3600, 210], ['Utilities', 1800, 40], ['Logistics', 1200, 90], ['Marketing', 800, 30], ['Maintenance', 500, 12], [null, f.total - 12100, 30]]
     .map(([category, transactions, high]) => ({ category, transactions, high_risk_transactions: high })), total_transactions: f.total, scope: 'ORGANIZATION' });

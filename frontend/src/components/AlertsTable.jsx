@@ -25,7 +25,7 @@ export default function AlertsTable({ alerts, alertOwnerId, arrivedIds = NO_IDS,
   return (
     <div className="table-wrap">
       <table className="data-table alerts-table">
-        <thead><tr><th>Alert</th><th>Transaction</th><th>Risk</th><th>Status</th><th>Assigned to</th><th>Raised</th><th><span className="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th>Severity</th><th>Transaction</th><th>Reason</th><th>Assignee</th><th>Status</th><th>Time</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {alerts.map((alert) => {
             const riskLevel = getAlertRiskLevel(alert) ?? 'Not available';
@@ -52,20 +52,20 @@ export default function AlertsTable({ alerts, alertOwnerId, arrivedIds = NO_IDS,
                   canOpenTransaction && handleRowKeyDown(event, alert.transactionId, alert)
                 )}
               >
-                <td data-label="Alert" className="alert-cell">
+                <td data-label="Severity"><span className={riskStatusPillClass(riskLevel)}>{riskLevel}</span>{Number.isFinite(alert?.riskScore) && <span className="secondary-metadata">Score {alert.riskScore}</span>}</td>
+                <td data-label="Transaction"><span className="cell-primary truncate" title={alert?.vendor}>{displayValue(alert?.vendor, '—')}</span><span className="secondary-metadata"><TransactionReference value={alert?.transactionId} /></span></td>
+                <td data-label="Reason" className="alert-cell">
                   {ruleLabels.length
                     ? <span className="cell-primary alert-rules" title={displayValue(alert?.title)}>{ruleLabels.join(' · ')}</span>
                     : <span className="cell-primary">{displayValue(alert?.title)}</span>}
                   <Reference value={alert?.id} />
                 </td>
-                <td data-label="Transaction"><span className="cell-primary truncate" title={alert?.vendor}>{displayValue(alert?.vendor, '—')}</span><span className="secondary-metadata"><TransactionReference value={alert?.transactionId} /></span></td>
-                <td data-label="Risk"><span className={riskStatusPillClass(riskLevel)}>{riskLevel}</span>{Number.isFinite(alert?.riskScore) && <span className="secondary-metadata">Score {alert.riskScore}</span>}</td>
-                <td data-label="Status"><span className={`badge ${isReviewed ? 'badge-low' : statusLabel === 'Active' ? 'badge-info' : 'badge-neutral'}`}>{statusLabel}</span>
-                  {arrivedIds.has(alert?.id) && <span className="alert-new-label">New</span>}</td>
-                <td data-label="Assigned to">{alert.assignment?.assigneeName
+                <td data-label="Assignee">{alert.assignment?.assigneeName
                   ? <span className="alert-assignee">{alert.assignment.assigneeName}{assignedToViewer && <span className="badge badge-info alert-assignee-you">You</span>}</span>
                   : <span className="muted">Unassigned</span>}</td>
-                <td data-label="Raised"><DateTime value={alert?.timestamp} compact /></td>
+                <td data-label="Status"><span className={`badge ${isReviewed ? 'badge-low' : statusLabel === 'Active' ? 'badge-info' : 'badge-neutral'}`}>{statusLabel}</span>
+                  {arrivedIds.has(alert?.id) && <span className="alert-new-label">New</span>}</td>
+                <td data-label="Time"><DateTime value={alert?.timestamp} compact /></td>
                 <td className="cell-actions" data-label="Actions">
                   <div className="row-actions">
                     {!isReviewed && canOpenTransaction && (

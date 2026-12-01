@@ -21,14 +21,14 @@ const ICONS = Object.freeze({ business: ReportIcon, daily: ClipboardCheckIcon, f
 // The three report populations stay separate: application reports never
 // include uploaded feed rows, and Feed Summary is opened per source.
 export function ReportTypePicker({ types, active, onSelect }) {
-  return <nav className="report-types" aria-label="Report types">
+  return <><nav className="report-types" aria-label="Report types">
     {types.map((type) => {
       const Icon = ICONS[type.key];
       const body = <>
         <span className="report-type-icon" aria-hidden="true"><Icon width={18} height={18} /></span>
         <span className="report-type-copy">
-          <strong>{type.title}</strong>
-          <span>{type.summary}</span>
+          <strong>{type.key === 'feed' ? 'Analysis Summary' : type.title}</strong>
+          <span title={type.summary}>{({business:'Management review',daily:'Daily totals',feed:'Uploaded file analysis'})[type.key]}</span>
           <span className="report-type-meta">
             <span className="report-type-population">{type.population}</span>
             <span className="report-format-chips" aria-label={`Formats: ${type.formats.map((format) => FORMAT_LABELS[format]).join(', ')}`}>
@@ -39,10 +39,10 @@ export function ReportTypePicker({ types, active, onSelect }) {
         {type.key === 'feed' && <ArrowRightIcon className="report-type-arrow" width={16} height={16} aria-hidden="true" />}
       </>;
       return type.key === 'feed'
-        ? <Link key={type.key} className="report-type" to="/feed-review?view=summary" aria-label={`${type.title}: opens Feed Review to choose an uploaded source`}>{body}</Link>
+        ? <Link key={type.key} className="report-type" to="/feed-review?view=summary" aria-label={`${type.title}: opens Uploaded Transactions to choose a company file`}>{body}</Link>
         : <button key={type.key} type="button" className={`report-type${active === type.key ? ' is-active' : ''}`} aria-pressed={active === type.key} onClick={() => onSelect(type.key)}>{body}</button>;
     })}
-  </nav>;
+  </nav><details className="view-help report-type-details"><summary>Report details &amp; scope</summary>{types.map(type=><section key={type.key}><h3>{type.key === 'feed' ? 'Analysis Summary' : type.title}</h3><p>{type.summary} {type.population}.</p></section>)}</details></>;
 }
 
 export default function Reports() {
@@ -55,7 +55,7 @@ export default function Reports() {
   const select = (key) => setParams((current) => { const next = new URLSearchParams(current); next.set('type', key); return next; }, { replace: true });
 
   return <div className="page reports-page">
-    <PageHeader title="Reports" description="Turn saved audit results into documents for management and review." />
+    <PageHeader title="Reports" />
     {!types.length ? <EmptyState title="No reports are available for your role." message="Report generation is limited to Admin and Supervisor accounts." />
       : <>
         <ReportTypePicker types={types} active={active} onSelect={select} />

@@ -1,3 +1,4 @@
+import CompanyDataSteps from '../components/feed/CompanyDataSteps.jsx';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../services/apiClient.js';
 import { Badge } from '../components/ui/Layout.jsx';
@@ -18,7 +19,7 @@ const count = (value) => (Number.isFinite(value) ? value.toLocaleString('en-US')
 
 // Source-scoped report of uploaded company transactions. This population is
 // separate from Business Reports and the main Dashboard.
-export default function FeedSummary({ source }) {
+export default function FeedSummary({ source, compactHeader = false }) {
   const [teams, setTeams] = useState([]);
   const [team, setTeam] = useState('');
   const [mode, setMode] = useState('all');
@@ -68,11 +69,13 @@ export default function FeedSummary({ source }) {
   const extraCounts = report ? Object.entries(report.counts ?? {}).filter(([key]) => !KNOWN.has(key)) : [];
 
   return <section className="feed-summary" aria-labelledby="feed-summary-heading" aria-busy={loading}>
+    <CompanyDataSteps source={source} active="summary" />
     <header className="feed-summary-header">
       <div>
-        <p className="page-eyebrow">Feed summary · Uploaded source data</p>
-        <h2 id="feed-summary-heading">Summary report for {source}</h2>
-        <p className="muted">Covers transactions uploaded to this source only. They are not part of Business Reports or the main Dashboard.</p>
+        <p className="page-eyebrow">Uploaded company data</p>
+        <h2 id="feed-summary-heading" className={compactHeader ? 'sr-only' : undefined}>Analysis Summary</h2>
+        <p className="muted">{source}</p>
+        <details className="view-help"><summary>Report scope</summary><p>Covers transactions uploaded to this source only. They are not part of Business Reports or the main Dashboard.</p></details>
       </div>
       {report && <div className="report-view-actions" role="group" aria-label="Export feed summary">
         {['pdf', 'xlsx', 'html'].map((format) => <button key={format} type="button" className={`btn ${format === 'pdf' ? 'btn-primary' : 'btn-secondary'} btn-sm`}
