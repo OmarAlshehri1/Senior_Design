@@ -65,6 +65,8 @@ await invoke('add_case_participant', users.Khalid, [investigating, users.Faisal]
 await db.query("update public.audit_cases set sla_due_at=clock_timestamp()-interval '1 hour' where id in ($1,$2)", [open, closed]);
 
 const progress = (who) => invoke('get_dashboard_work_progress', users[who]);
+// Genuine-only fixture: demonstration counts are always zero here.
+const core = ({ demo_reviewed, demo_in_review, ...rest }) => { assert.equal(demo_reviewed, 0); assert.equal(demo_in_review, 0); return rest; };
 const caseKeys = (c) => [c.total, c.open, c.investigating, c.escalated, c.resolved, c.resolution_requested, c.closed, c.overdue];
 
 test('Admin sees the organization: unassigned, in review, reviewed and every case', async () => {
@@ -72,7 +74,7 @@ test('Admin sees the organization: unassigned, in review, reviewed and every cas
   const result = await progress('Admin');
   assert.equal(result.scope, 'ORGANIZATION');
   assert.equal(result.team, null);
-  assert.deepEqual(result.alerts, { unassigned: 1, in_review: 6, reviewed: 2, assigned: 7 });
+  assert.deepEqual(core(result.alerts), { unassigned: 1, in_review: 6, reviewed: 2, assigned: 7 });
   assert.deepEqual(caseKeys(result.cases), [5, 2, 1, 0, 0, 1, 1, 1]);
   assert.deepEqual(result.members, []);
   assert.equal(await scalar("select md5(string_agg(to_jsonb(x)::text,',' order by x.id)) from (select id,status,reviewed_at from public.alerts) x"), before, 'read-only');
@@ -82,7 +84,7 @@ test('Supervisor sees only their team, with one row per active team member', asy
   const result = await progress('Khalid');
   assert.equal(result.scope, 'TEAM');
   assert.equal(result.team.name, 'Procurement Audit');
-  assert.deepEqual(result.alerts, { unassigned: null, in_review: 5, reviewed: 1, assigned: 6 });
+  assert.deepEqual(core(result.alerts), { unassigned: null, in_review: 5, reviewed: 1, assigned: 6 });
   assert.deepEqual(caseKeys(result.cases), [4, 1, 1, 0, 0, 1, 1, 1]);
   const rows = Object.fromEntries(result.members.map((m) => [m.name, [m.assigned, m.reviewed, m.remaining, m.open_cases, m.closed_cases, m.overdue_cases]]));
   assert.deepEqual(rows, { Faisal: [4, 1, 3, 1, 1, 1], Nawaf: [1, 0, 1, 2, 0, 0], Khalid: [1, 0, 1, 0, 0, 0], Idle: [0, 0, 0, 0, 0, 0] });
@@ -91,7 +93,7 @@ test('Supervisor sees only their team, with one row per active team member', asy
 
   const other = await progress('Sultan');
   assert.equal(other.team.name, 'Vendor Compliance');
-  assert.deepEqual(other.alerts, { unassigned: null, in_review: 1, reviewed: 0, assigned: 1 });
+  assert.deepEqual(core(other.alerts), { unassigned: null, in_review: 1, reviewed: 0, assigned: 1 });
   assert.deepEqual(caseKeys(other.cases), [1, 1, 0, 0, 0, 0, 0, 0]);
   assert.deepEqual(other.members.map((m) => [m.name, m.assigned]), [['Outsider', 1], ['Sultan', 0]]);
   for (const id of [users.Faisal, users.Nawaf, users.Khalid]) assert.ok(!JSON.stringify(other).includes(id), 'no cross-team leakage');
@@ -100,14 +102,14 @@ test('Supervisor sees only their team, with one row per active team member', asy
 test('Auditor sees only their own assigned alerts and assigned cases', async () => {
   const faisal = await progress('Faisal');
   assert.equal(faisal.scope, 'OWN');
-  assert.deepEqual(faisal.alerts, { unassigned: null, in_review: 3, reviewed: 1, assigned: 4 });
+  assert.deepEqual(core(faisal.alerts), { unassigned: null, in_review: 3, reviewed: 1, assigned: 4 });
   assert.deepEqual(caseKeys(faisal.cases), [2, 1, 0, 0, 0, 0, 1, 1], 'collaboration on another case is not counted');
   assert.deepEqual(faisal.members, []);
   const nawaf = await progress('Nawaf');
-  assert.deepEqual(nawaf.alerts, { unassigned: null, in_review: 1, reviewed: 0, assigned: 1 });
+  assert.deepEqual(core(nawaf.alerts), { unassigned: null, in_review: 1, reviewed: 0, assigned: 1 });
   assert.deepEqual(caseKeys(nawaf.cases), [2, 0, 1, 0, 0, 1, 0, 0]);
   const idle = await progress('Idle');
-  assert.deepEqual(idle.alerts, { unassigned: null, in_review: 0, reviewed: 0, assigned: 0 });
+  assert.deepEqual(core(idle.alerts), { unassigned: null, in_review: 0, reviewed: 0, assigned: 0 });
   assert.equal(idle.cases.total, 0);
 });
 

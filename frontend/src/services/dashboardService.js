@@ -85,22 +85,27 @@ export function adaptWorkProgress(value, role) {
   if (!['in_review', 'reviewed', 'assigned'].every((key) => isCount(alerts[key]))) fail();
   if (scope === 'ORGANIZATION' ? !isCount(alerts.unassigned) : alerts.unassigned !== null && alerts.unassigned !== undefined) fail();
   if (scope !== 'ORGANIZATION' && alerts.assigned !== alerts.in_review + alerts.reviewed) fail();
+  // EXPO demonstration states are reported separately and are part of the totals.
+  const demoReviewed = alerts.demo_reviewed ?? 0;
+  const demoInReview = alerts.demo_in_review ?? 0;
+  if (!isCount(demoReviewed) || !isCount(demoInReview) || demoReviewed > alerts.reviewed || demoInReview > alerts.in_review) fail();
   if (!isCount(cases.total) || !isCount(cases.overdue) || !CASE_KEYS.every(([key]) => isCount(cases[key]))
     || CASE_KEYS.reduce((sum, [key]) => sum + cases[key], 0) !== cases.total || cases.overdue > cases.total - cases.closed) fail();
   if (scope !== 'TEAM' && value.members.length) fail();
   const members = value.members.map((row) => {
     if (!row || typeof row.user_id !== 'string' || typeof row.name !== 'string'
       || !['assigned', 'reviewed', 'remaining', 'open_cases', 'closed_cases', 'overdue_cases'].every((key) => isCount(row[key]))
-      || row.assigned !== row.reviewed + row.remaining || row.overdue_cases > row.open_cases) fail();
+      || row.assigned !== row.reviewed + row.remaining || row.overdue_cases > row.open_cases
+      || !isCount(row.demo_reviewed ?? 0) || (row.demo_reviewed ?? 0) > row.reviewed) fail();
     return Object.freeze({ id: row.user_id, name: row.name.trim() || 'Team member', role: row.role ?? null,
-      assigned: row.assigned, reviewed: row.reviewed, remaining: row.remaining,
+      assigned: row.assigned, reviewed: row.reviewed, remaining: row.remaining, demoReviewed: row.demo_reviewed ?? 0,
       openCases: row.open_cases, closedCases: row.closed_cases, overdueCases: row.overdue_cases });
   });
   return Object.freeze({
     scope,
     team: scope === 'TEAM' && typeof value.team?.name === 'string' ? Object.freeze({ id: value.team.id ?? null, name: value.team.name }) : null,
     alerts: Object.freeze({ unassigned: scope === 'ORGANIZATION' ? alerts.unassigned : null,
-      inReview: alerts.in_review, reviewed: alerts.reviewed, assigned: alerts.assigned }),
+      inReview: alerts.in_review, reviewed: alerts.reviewed, assigned: alerts.assigned, demoReviewed, demoInReview }),
     cases: Object.freeze({ total: cases.total, overdue: cases.overdue,
       ...Object.fromEntries(CASE_KEYS.map(([key, name]) => [name, cases[key]])) }),
     members: Object.freeze(members),

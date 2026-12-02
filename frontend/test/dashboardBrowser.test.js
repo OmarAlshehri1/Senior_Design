@@ -253,6 +253,32 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     assert.equal(await evaluate("document.querySelector('.progress-own-count').textContent"), '0 / 2');
     assert.deepEqual(await evaluate(caseBars), ['Open=0@0%', 'In progress=0@0%', 'Closed=1@100%']);
     if (SCREENSHOTS) await writeFile(`${SCREENSHOTS}-auditor-small-1440.png`, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
+    // EXPO demonstration reviews are labelled in the existing hint text; layout does not move.
+    const hints = "[...document.querySelectorAll('.area-progress .progress-stat')].map(n => n.querySelector('dt').textContent + '=' + n.querySelector('dd').innerText.replace(/\\s+/g, ' '))";
+    const shapeOf = "JSON.stringify([...document.querySelectorAll('.area-progress, .area-dist')].map(n => Math.round(n.getBoundingClientRect().height)))";
+    for (const [role, plain, demo, expected] of [
+      ['ADMIN', 'admin', 'admin_demo', ['Needs review=2,337 unassigned alerts', 'In review=93 assigned alerts', 'Reviewed=1,174 incl. 1,148 demo', 'Overdue=0 cases']],
+      ['SUPERVISOR', 'khalid', 'khalid_demo', ['Assigned=427 alerts', 'Reviewed=400 incl. 392 demo', 'Remaining=27 alerts', 'Overdue=0 cases']],
+      ['AUDITOR', 'faisal', 'faisal_demo', ['Assigned=107 alerts', 'Reviewed=98 incl. 96 demo', 'Remaining=9 alerts', 'Overdue=0 cases']],
+    ]) {
+      await cdp('Page.navigate', { url: `${origin}/?role=${role}&progress=${plain}` });
+      await waitFor(`${ready} && document.querySelector('.progress-stat')`);
+      await pause(150);
+      const plainShape = await evaluate(shapeOf);
+      assert.doesNotMatch(await evaluate("document.querySelector('.area-progress').innerText"), /demo/i, `${plain}: no label without demonstration data`);
+      await cdp('Page.navigate', { url: `${origin}/?role=${role}&progress=${demo}` });
+      await waitFor(`${ready} && document.querySelector('.progress-stat')`);
+      await pause(150);
+      assert.deepEqual(await evaluate(hints), expected);
+      assert.equal(await evaluate(shapeOf), plainShape, `${demo}: card dimensions unchanged`);
+      if (role === 'ADMIN') assert.equal(await evaluate("document.querySelector('.progress-pipeline-caption b').textContent"), '1,174 of 3,604 reviewed (1,148 demo)');
+      if (role === 'SUPERVISOR') {
+        assert.equal(await evaluate("document.querySelector('.progress-members li').title"), '96 of 98 reviewed are EXPO demonstration reviews');
+        assert.match(await evaluate("document.querySelector('.progress-members li [role=img]').getAttribute('aria-label')"), /Faisal Alotaibi: 98 of 107 alerts reviewed, 9 remaining, including 96 demonstration reviews/);
+      }
+      if (role === 'AUDITOR') assert.equal(await evaluate("document.querySelector('.progress-own-count').textContent"), '98 / 107');
+      if (SCREENSHOTS) await writeFile(`${SCREENSHOTS}-${demo}-1440.png`, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
+    }
     // The removed card's endpoint is never requested by any role.
     assert.equal(await calls('/dashboard/amount-bands'), 0, 'Risk by transaction size is no longer requested');
     assert.deepEqual(browserErrors, []);

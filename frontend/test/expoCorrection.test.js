@@ -51,7 +51,7 @@ test('uploaded records map into the shared transaction presentation without inve
 test('audit progress accepts only consistent, role-matching backend counts', () => {
   const copy = (key) => JSON.parse(JSON.stringify(WORK_PROGRESS[key]));
   const admin = adaptWorkProgress(copy('admin'), 'ADMIN');
-  assert.deepEqual(admin.alerts, { unassigned: 3544, inReview: 63, reviewed: 1, assigned: 64 });
+  assert.deepEqual(admin.alerts, { unassigned: 3544, inReview: 63, reviewed: 1, assigned: 64, demoReviewed: 0, demoInReview: 0 });
   assert.deepEqual([admin.cases.total, admin.cases.open, admin.cases.closed, admin.cases.overdue], [9, 2, 2, 0]);
   const team = adaptWorkProgress(copy('khalid'), 'SUPERVISOR');
   assert.equal(team.team.name, 'Procurement Audit');
@@ -71,6 +71,14 @@ test('audit progress accepts only consistent, role-matching backend counts', () 
   assert.throws(() => adaptWorkProgress(badMember, 'SUPERVISOR'), /unavailable/);
   assert.throws(() => adaptWorkProgress({ ...copy('turki'), cases: { ...copy('turki').cases, overdue: 1 } }, 'AUDITOR'), /unavailable/, 'a closed case is never overdue');
   assert.throws(() => adaptWorkProgress(null, 'ADMIN'), /unavailable/);
+  // EXPO demonstration counts: optional, part of the totals, never larger than them.
+  const demoAdmin = adaptWorkProgress(copy('admin_demo'), 'ADMIN');
+  assert.deepEqual([demoAdmin.alerts.reviewed, demoAdmin.alerts.demoReviewed, demoAdmin.alerts.demoInReview], [1174, 1148, 0]);
+  assert.equal(adaptWorkProgress(copy('khalid_demo'), 'SUPERVISOR').members[0].demoReviewed, 96);
+  assert.equal(admin.alerts.demoReviewed, 0, 'older responses without demo fields still work');
+  assert.throws(() => adaptWorkProgress({ ...copy('faisal_demo'), alerts: { ...copy('faisal_demo').alerts, demo_reviewed: 99 } }, 'AUDITOR'), /unavailable/);
+  const badDemoMember = copy('khalid_demo'); badDemoMember.members[0].demo_reviewed = 99;
+  assert.throws(() => adaptWorkProgress(badDemoMember, 'SUPERVISOR'), /unavailable/);
 });
 
 test('company history learns vendor, amount and category patterns for at most three simple charts', () => {

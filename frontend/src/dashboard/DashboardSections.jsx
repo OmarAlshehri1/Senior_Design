@@ -115,6 +115,8 @@ const CASE_PARTS = Object.freeze([
 ]);
 const ALWAYS_SHOWN = new Set(['open', 'investigating', 'resolutionRequested', 'closed']);
 const plural = (value, one, many) => `${formatCount(value)} ${value === 1 ? one : many}`;
+// EXPO demonstration states are included in the totals and labelled wherever they count.
+const demoHint = (demo, fallback) => (demo > 0 ? `incl. ${formatCount(demo)} demo` : fallback);
 
 function ProgressStats({ items }) {
   return <dl className="progress-stats">{items.map((item) => <div key={item.key} className={`progress-stat is-${item.key}${item.alert ? ' is-alerting' : ''}`}>
@@ -160,15 +162,15 @@ function OrganizationProgress({ data }) {
   return <>
     <ProgressStats items={[
       { key: 'needs', label: 'Needs review', value: alerts.unassigned, hint: 'unassigned alerts', swatch: true },
-      { key: 'review', label: 'In review', value: alerts.inReview, hint: 'assigned alerts', swatch: true },
-      { key: 'done', label: 'Reviewed', value: alerts.reviewed, hint: 'alerts', swatch: true },
+      { key: 'review', label: 'In review', value: alerts.inReview, hint: demoHint(alerts.demoInReview, 'assigned alerts'), swatch: true },
+      { key: 'done', label: 'Reviewed', value: alerts.reviewed, hint: demoHint(alerts.demoReviewed, 'alerts'), swatch: true },
       { key: 'overdue', label: 'Overdue', value: cases.overdue, hint: 'cases', alert: cases.overdue > 0 },
     ]} />
     <div className="progress-pipeline">
-      <span className="progress-stack" role="img" aria-label={`Alert reviews: ${segments.map(([, name, value]) => `${name} ${formatCount(value)}`).join('; ')}`}>
+      <span className="progress-stack" role="img" aria-label={`Alert reviews: ${segments.map(([, name, value]) => `${name} ${formatCount(value)}`).join('; ')}${alerts.demoReviewed > 0 ? `; ${formatCount(alerts.demoReviewed)} of the reviewed are EXPO demonstration reviews` : ''}`}>
         {total > 0 && segments.map(([key, , value]) => value ? <span key={key} className={`is-${key}`} style={{ flexGrow: value }} /> : null)}
       </span>
-      <span className="progress-pipeline-caption"><span>Alert reviews</span><b>{formatCount(alerts.reviewed)} of {formatCount(total)} reviewed</b></span>
+      <span className="progress-pipeline-caption"><span>Alert reviews</span><b>{formatCount(alerts.reviewed)} of {formatCount(total)} reviewed{alerts.demoReviewed > 0 ? ` (${formatCount(alerts.demoReviewed)} demo)` : ''}</b></span>
     </div>
     <CaseBars cases={cases} label="Cases" />
   </>;
@@ -183,17 +185,18 @@ function TeamProgress({ data }) {
   return <>
     <ProgressStats items={[
       { key: 'assigned', label: 'Assigned', value: alerts.assigned, hint: 'alerts' },
-      { key: 'done', label: 'Reviewed', value: alerts.reviewed, hint: 'alerts' },
-      { key: 'review', label: 'Remaining', value: alerts.inReview, hint: 'alerts' },
+      { key: 'done', label: 'Reviewed', value: alerts.reviewed, hint: demoHint(alerts.demoReviewed, 'alerts') },
+      { key: 'review', label: 'Remaining', value: alerts.inReview, hint: demoHint(alerts.demoInReview, 'alerts') },
       { key: 'overdue', label: 'Overdue', value: cases.overdue, hint: 'cases', alert: cases.overdue > 0 },
     ]} />
     {shown.length === 0 ? <DashboardEmpty title="No assigned work in your team yet." />
       : <ol className="progress-members" aria-label="Alert reviews by team member">{shown.map((member) => {
         const status = member.assigned === 0 ? 'No alerts' : member.remaining === 0 ? 'Done' : `${formatCount(member.remaining)} left`;
-        return <li key={member.id} className={member.overdueCases ? 'has-overdue' : undefined}>
+        return <li key={member.id} className={member.overdueCases ? 'has-overdue' : undefined}
+          title={member.demoReviewed ? `${formatCount(member.demoReviewed)} of ${formatCount(member.reviewed)} reviewed are EXPO demonstration reviews` : undefined}>
           <span className="progress-member-name" title={member.name}>{member.name}</span>
           <span className="progress-member-track" role="img"
-            aria-label={`${member.name}: ${formatCount(member.reviewed)} of ${formatCount(member.assigned)} alerts reviewed, ${formatCount(member.remaining)} remaining${member.overdueCases ? `, ${plural(member.overdueCases, 'overdue case', 'overdue cases')}` : ''}`}>
+            aria-label={`${member.name}: ${formatCount(member.reviewed)} of ${formatCount(member.assigned)} alerts reviewed, ${formatCount(member.remaining)} remaining${member.demoReviewed ? `, including ${formatCount(member.demoReviewed)} demonstration reviews` : ''}${member.overdueCases ? `, ${plural(member.overdueCases, 'overdue case', 'overdue cases')}` : ''}`}>
             <span className="progress-member-bar" style={{ width: `${(member.assigned / max) * 100}%` }}>
               {member.reviewed > 0 && <span className="is-done" style={{ flexGrow: member.reviewed }} />}
               {member.remaining > 0 && <span className="is-review" style={{ flexGrow: member.remaining }} />}
@@ -216,8 +219,8 @@ function OwnProgress({ data }) {
   return <>
     <ProgressStats items={[
       { key: 'assigned', label: 'Assigned', value: alerts.assigned, hint: 'alerts' },
-      { key: 'done', label: 'Reviewed', value: alerts.reviewed, hint: 'alerts' },
-      { key: 'review', label: 'Remaining', value: alerts.inReview, hint: 'alerts' },
+      { key: 'done', label: 'Reviewed', value: alerts.reviewed, hint: demoHint(alerts.demoReviewed, 'alerts') },
+      { key: 'review', label: 'Remaining', value: alerts.inReview, hint: demoHint(alerts.demoInReview, 'alerts') },
       { key: 'overdue', label: 'Overdue', value: cases.overdue, hint: 'cases', alert: cases.overdue > 0 },
     ]} />
     {alerts.assigned === 0 ? <DashboardEmpty title="No alerts assigned to you." />
