@@ -65,7 +65,13 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     const stats = "[...document.querySelectorAll('.area-progress .progress-stat')].map(n => n.querySelector('dt').textContent + '=' + n.querySelector('dd').firstChild.textContent)";
     assert.deepEqual(await evaluate(stats), ['Needs review=3,544', 'In review=63', 'Reviewed=1', 'Overdue=0']);
     assert.match(await evaluate("document.querySelector('.area-progress').innerText"), /unassigned alerts[\s\S]*assigned alerts[\s\S]*cases/);
-    assert.match(await evaluate("document.querySelector('.area-progress .progress-cases').innerText"), /Cases[\s\S]*Open\s*2[\s\S]*In progress\s*5[\s\S]*Closed\s*2/i);
+    // Cases as a horizontal bar chart sized by share of the 9 cases (Open amber, In progress blue, Closed green).
+    const caseBars = "[...document.querySelectorAll('.area-progress .case-bars-list li')].map(li => li.querySelector('.case-bar-label').textContent + '=' + li.querySelector('.case-bar-count').textContent + '@' + li.querySelector('.case-bar-track > span').style.width)";
+    assert.deepEqual(await evaluate(caseBars), ['Open=2@22.2222%', 'In progress=5@55.5556%', 'Closed=2@22.2222%']);
+    assert.equal(await evaluate("document.querySelector('.area-progress .case-bars-total').textContent"), '9 total');
+    const colorCheck = "(() => { const probe = document.createElement('i'); document.body.append(probe); const out = [['open', '--color-medium-chart'], ['progress', '--color-primary'], ['closed', '--color-low-chart']].map(([key, token]) => { probe.style.background = `var(${token})`; return getComputedStyle(document.querySelector(`.case-bars-list .is-${key} .case-bar-track > span`)).backgroundColor === getComputedStyle(probe).backgroundColor; }); probe.remove(); return out; })()";
+    assert.deepEqual(await evaluate(colorCheck), [true, true, true], 'Open amber, In progress blue, Closed green');
+    assert.equal(await evaluate("document.querySelectorAll('.area-progress .progress-cases li[class*=is-escalated], .area-progress .progress-cases-none').length"), 0, 'badges replaced by bars');
     assert.match(await evaluate("document.querySelector('.area-progress .progress-stack').getAttribute('aria-label')"), /Needs review 3,544; In review 63; Reviewed 1/);
     assert.equal(await evaluate("document.querySelectorAll('.area-progress .progress-stack > span').length"), 3);
     assert.equal(await evaluate("document.querySelector('.progress-pipeline-caption').textContent"), 'Alert reviews1 of 3,608 reviewed');
@@ -222,7 +228,9 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     assert.deepEqual(await evaluate(stats), ['Assigned=7', 'Reviewed=0', 'Remaining=7', 'Overdue=0']);
     assert.equal(await evaluate("document.querySelector('.progress-own-count').textContent"), '0 / 7');
     assert.equal(await evaluate("document.querySelector('.progress-own-track').getAttribute('aria-valuetext')"), '0 of 7');
-    assert.match(await evaluate("document.querySelector('.area-progress .progress-cases').innerText"), /My cases[\s\S]*Open\s*1[\s\S]*Investigating\s*0[\s\S]*Resolution requested\s*0[\s\S]*Closed\s*0/i);
+    assert.deepEqual(await evaluate(caseBars), ['Open=1@100%', 'In progress=0@0%', 'Closed=0@0%']);
+    assert.equal(await evaluate("document.querySelector('.area-progress .case-bars-total').textContent"), '1 total');
+    assert.match(await evaluate("document.querySelector('.area-progress .case-bars').innerText"), /My cases/i);
     assert.equal(await evaluate("document.querySelector('.area-progress .text-link').textContent"), 'View my cases');
     assert.equal(await evaluate("document.querySelector('.area-progress .text-link').getAttribute('href')"), '/cases');
     assert.equal(await evaluate("document.querySelectorAll('.area-progress .progress-members, .area-progress .progress-stack').length"), 0, 'no team or organization view');
@@ -243,7 +251,7 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await waitFor(`${ready} && document.querySelector('.progress-own')`);
     assert.deepEqual(await evaluate(stats), ['Assigned=2', 'Reviewed=0', 'Remaining=2', 'Overdue=0']);
     assert.equal(await evaluate("document.querySelector('.progress-own-count').textContent"), '0 / 2');
-    assert.match(await evaluate("document.querySelector('.area-progress .progress-cases').innerText"), /My cases[\s\S]*Open\s*0[\s\S]*Closed\s*1/i);
+    assert.deepEqual(await evaluate(caseBars), ['Open=0@0%', 'In progress=0@0%', 'Closed=1@100%']);
     if (SCREENSHOTS) await writeFile(`${SCREENSHOTS}-auditor-small-1440.png`, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
     // The removed card's endpoint is never requested by any role.
     assert.equal(await calls('/dashboard/amount-bands'), 0, 'Risk by transaction size is no longer requested');

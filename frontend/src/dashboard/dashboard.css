@@ -507,6 +507,52 @@
 .progress-cases li.is-zero { opacity: 0.6; }
 .progress-cases li.is-escalated:not(.is-zero) { border-color: var(--color-high-border); background: var(--color-high-soft); }
 .progress-cases li.is-escalated:not(.is-zero) b { color: var(--color-high); }
+/* Case bar chart. Compact single line by default (no extra height); stacked rows
+   only at >=1200px for Admin and Auditor, where the card has spare height beside
+   Risk distribution. */
+.case-bars { flex-wrap: nowrap; gap: 8px 16px; }
+.case-bars-head { display: flex; flex: none; align-items: baseline; gap: 8px; }
+.case-bars-total { color: var(--color-text-muted); font: var(--text-caption); white-space: nowrap; }
+.case-bars-total b { color: var(--color-text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.progress-cases .case-bars-list { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 14px; min-width: 0; }
+.progress-cases .case-bars-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 3px 6px; padding: 0; border: 0; border-radius: 0; background: none; }
+.case-bar-label { overflow: hidden; color: var(--color-text-secondary); font: var(--text-caption); white-space: nowrap; text-overflow: ellipsis; }
+.case-bar-track { grid-column: 1 / -1; grid-row: 2; display: block; height: 4px; border-radius: var(--radius-pill); background: var(--color-surface-sunken); overflow: hidden; }
+.case-bar-track > span { display: block; height: 100%; min-width: 0; border-radius: inherit; transform-origin: left; animation: dash-grow 700ms cubic-bezier(0.2, 0, 0, 1); }
+.case-bars-list li:not(.is-zero) .case-bar-track > span { min-width: 3px; }
+.progress-cases .case-bars-list .case-bar-count { margin: 0; color: var(--color-text); font: 650 0.8125rem/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.case-bars-list li.is-zero { opacity: 1; }
+.case-bars-list li.is-zero .case-bar-count { color: var(--color-text-muted); }
+.case-bars-list .is-open .case-bar-track > span { background: var(--color-medium-chart); }
+.case-bars-list .is-progress .case-bar-track > span { background: var(--color-primary); }
+.case-bars-list .is-closed .case-bar-track > span { background: var(--color-low-chart); }
+@container (max-width: 520px) {
+  .case-bars { gap: 10px; align-items: center; padding-top: 8px; }
+  .case-bars-head { flex-direction: column; align-items: flex-start; gap: 1px; }
+  .case-bars-head > span, .case-bar-label { font-size: 11px; line-height: 1.2; }
+  .progress-cases .case-bars-list .case-bar-count { font-size: 12px; }
+  .progress-cases .case-bars-list { gap: 4px 10px; }
+}
+/* Auditor below 1200px: the card is narrow but has room, so each label gets its own line. */
+@media (max-width: 1199px) {
+  @container (max-width: 520px) {
+    .work-progress.is-own .case-bars-list li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: 2px; }
+    .work-progress.is-own .case-bar-label { grid-column: 1 / -1; }
+    .work-progress.is-own .case-bar-track { grid-column: 1; grid-row: 2; }
+    .work-progress.is-own .case-bars-list .case-bar-count { grid-column: 2; grid-row: 2; }
+  }
+}
+@media (min-width: 1200px) {
+  .work-progress.is-organization .case-bars, .work-progress.is-own .case-bars { flex-direction: column; align-items: stretch; gap: 10px; padding-top: 12px; }
+  .work-progress.is-organization .case-bars-head, .work-progress.is-own .case-bars-head { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .work-progress.is-organization .case-bars-head > span, .work-progress.is-own .case-bars-head > span { font-size: 12px; line-height: 1.4; }
+  .work-progress.is-organization .case-bars-list .case-bar-count, .work-progress.is-own .case-bars-list .case-bar-count { font-size: 0.8125rem; }
+  .work-progress.is-organization .case-bars-list, .work-progress.is-own .case-bars-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .work-progress.is-organization .case-bars-list li, .work-progress.is-own .case-bars-list li { grid-template-columns: 6.5rem minmax(0, 1fr) 2.5rem; align-items: center; gap: 12px; }
+  .work-progress.is-organization .case-bar-track, .work-progress.is-own .case-bar-track { grid-column: 2; grid-row: 1; height: 10px; border-radius: 4px; }
+  .work-progress.is-organization .case-bar-count, .work-progress.is-own .case-bar-count { text-align: right; }
+  .work-progress.is-organization .case-bar-label, .work-progress.is-own .case-bar-label { color: var(--color-text); font: 500 0.8125rem/1.3 var(--font-sans); }
+}
 
 .dashboard-compact .dash-grid { grid-auto-flow: row dense; }
 @media (min-width: 768px) {
@@ -548,7 +594,7 @@
   .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .progress-members li { grid-template-columns: minmax(0, 1fr) minmax(64px, 30%) 5.5rem; gap: 4px 8px; }
 }
-@media (prefers-reduced-motion: reduce) { .progress-stack > span, .progress-member-bar, .progress-own-track > span, .kpi-mini .kpi-meter > span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .case-bar-track > span, .progress-stack > span, .progress-member-bar, .progress-own-track > span, .kpi-mini .kpi-meter > span { animation: none; } }
 /* Layout fixes from browser QA. */
 .kpi-secondary .kpi-mini-value { color: var(--color-text); font: 650 1.25rem/1.1 var(--font-sans); font-variant-numeric: tabular-nums; }
 .kpi-secondary .kpi-mini-value small { color: var(--color-text-muted); font: var(--text-caption); font-weight: 500; }

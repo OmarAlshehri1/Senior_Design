@@ -123,17 +123,33 @@ function ProgressStats({ items }) {
   </div>)}</dl>;
 }
 
-function CaseStrip({ cases, label, grouped = false }) {
-  const inProgress = cases.investigating + cases.escalated + cases.resolved + cases.resolutionRequested;
-  const parts = grouped
-    ? [['open', 'Open', cases.open], ['progress', 'In progress', inProgress], ['closed', 'Closed', cases.closed]]
-    : CASE_PARTS.filter(([key]) => ALWAYS_SHOWN.has(key) || cases[key] > 0).map(([key, name]) => [key, name, cases[key]]);
+function CaseStrip({ cases, label }) {
+  const parts = CASE_PARTS.filter(([key]) => ALWAYS_SHOWN.has(key) || cases[key] > 0).map(([key, name]) => [key, name, cases[key]]);
   return <div className="progress-cases">
     <span className="progress-cases-label">{label}</span>
     {cases.total === 0 ? <span className="progress-cases-none">None</span>
       : <ul aria-label={`${label}: ${parts.map(([, name, value]) => `${name} ${formatCount(value)}`).join(', ')}`}>
         {parts.map(([key, name, value]) => <li key={key} className={`is-${key}${value ? '' : ' is-zero'}`}>{name} <b>{formatCount(value)}</b></li>)}
       </ul>}
+  </div>;
+}
+
+// Cases as a compact horizontal bar chart: Open / In progress / Closed, each
+// bar sized by its share of the scope's cases, with the count beside it.
+function CaseBars({ cases, label }) {
+  const inProgress = cases.investigating + cases.escalated + cases.resolved + cases.resolutionRequested;
+  const detail = [['Investigating', cases.investigating], ['Escalated', cases.escalated], ['Resolved', cases.resolved], ['Resolution requested', cases.resolutionRequested]]
+    .filter(([, value]) => value > 0).map(([name, value]) => `${name} ${formatCount(value)}`).join(', ');
+  const rows = [['open', 'Open', cases.open, null], ['progress', 'In progress', inProgress, detail || null], ['closed', 'Closed', cases.closed, null]];
+  return <div className="progress-cases case-bars">
+    <div className="case-bars-head"><span className="progress-cases-label">{label}</span><span className="case-bars-total"><b>{formatCount(cases.total)}</b> total</span></div>
+    <ul className="case-bars-list" aria-label={`${label}: ${formatCount(cases.total)} total; ${rows.map(([, name, value, more]) => `${name} ${formatCount(value)}${more ? ` (${more})` : ''}`).join('; ')}`}>
+      {rows.map(([key, name, value, more]) => <li key={key} className={`is-${key}${value ? '' : ' is-zero'}`} title={more ?? undefined}>
+        <span className="case-bar-label">{name}</span>
+        <span className="case-bar-track" aria-hidden="true"><span style={{ width: `${cases.total ? (value / cases.total) * 100 : 0}%` }} /></span>
+        <b className="case-bar-count">{formatCount(value)}</b>
+      </li>)}
+    </ul>
   </div>;
 }
 
@@ -154,7 +170,7 @@ function OrganizationProgress({ data }) {
       </span>
       <span className="progress-pipeline-caption"><span>Alert reviews</span><b>{formatCount(alerts.reviewed)} of {formatCount(total)} reviewed</b></span>
     </div>
-    <CaseStrip cases={cases} label="Cases" grouped />
+    <CaseBars cases={cases} label="Cases" />
   </>;
 }
 
@@ -213,7 +229,7 @@ function OwnProgress({ data }) {
         </span>
         <span className="progress-own-count">{formatCount(alerts.reviewed)} / {formatCount(alerts.assigned)}</span>
       </div>}
-    <CaseStrip cases={cases} label="My cases" />
+    <CaseBars cases={cases} label="My cases" />
   </>;
 }
 
