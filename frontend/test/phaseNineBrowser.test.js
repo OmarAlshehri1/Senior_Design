@@ -81,6 +81,8 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
     // FLOW B: Supervisor assigns vendor, category and transaction scope; Auditor sees the union; revoke removes it.
     await as('sup', '/team-activity');
     await waitFor("document.querySelector('#team-scope-heading')");
+    // The auditor list loads after the heading; wait for the option before choosing it.
+    await waitFor("[...(document.querySelector('.team-scope-area select')?.options ?? [])].some(o => o.value === 'ali')");
     await evaluate("(() => { const select = [...document.querySelectorAll('.team-scope-area select')][0]; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'ali'); select.dispatchEvent(new Event('change', { bubbles: true })); })()");
     await waitFor("document.querySelector('.audit-scope-add') && document.querySelectorAll('.audit-scope-result-list li').length === 20");
     assert.match(await evaluate("document.querySelector('.audit-scope-truncated').textContent"), /Refine the search/, 'large vendor lists are searched, not dumped');
@@ -136,10 +138,15 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
     await waitFor("document.querySelector('.source-indicator') && document.body.innerText.includes('1,240')");
     assert.doesNotMatch(await evaluate("document.querySelector('main').innerText"), /47,532/, 'connected numbers never appear for the uploaded source');
     assert.equal(await calls("c.path === '/dashboard/summary'"), connectedSummaryCalls, 'uploaded dashboard reads Feed endpoints only');
-    // Same Dashboard structure: KPI cards, card grid and recent transactions table.
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.kpi-card dt')].map(n => n.textContent)"), ['Transactions', 'Evaluated', 'Flagged by rules', 'Needs review']);
+    // Same Dashboard design as connected data: KPI cards, combined Risk distribution,
+    // risk by transaction size, needs attention and recent transactions.
+    await waitFor("document.querySelector('.area-dist .risk-donut')");
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.kpi-card dt')].map(n => n.textContent)"), ['Transactions', 'Evaluated', 'High risk', 'Needs review']);
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h => h.textContent)"),
-      ['Review status', 'Control outcomes', 'Evaluation coverage', 'Recent transactions', 'Departments and categories', 'Amounts by currency']);
+      ['Risk distribution', 'Risk by transaction size', 'Needs attention', 'Recent transactions']);
+    // Values are the uploaded file's own saved results (one HIGH, one LOW, one unscored record).
+    assert.match(await evaluate("document.querySelector('.area-dist').innerText"), /High risk\s*1[\s\S]*Low risk\s*1[\s\S]*Average risk score\s*47/);
+    assert.match(await evaluate("document.querySelector('.area-attention').innerText"), /127[\s\S]*ACME-1000/);
     assert.equal(await evaluate("!!document.querySelector('.area-recent .transactions-table')"), true);
     assert.equal(await evaluate("[...document.querySelectorAll('.sidebar-link')].some(l => l.textContent.trim() === 'Needs Review')"), true);
     assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Return to Connected Data')"), false);
@@ -147,12 +154,12 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
     // A fully processed, zero-exception upload with one category shows no empty category card.
     await evaluate("window.fixture.uploadedSummary = {counts:{transactions:1240,completed:1240,pending:0,blocked:0,other_unprocessed:0,combined_risk_scored:1240,combined_risk_unscored:0,failed_transactions:0,open_exceptions:0,in_review:0,closed_exceptions:0},rules:[],departments:[{category:null,transactions:1240,failed_transactions:0}],currencies:[]}");
     await clickText('Refresh dashboard');
-    await waitFor("document.body.innerText.includes('No records were flagged by the controls.') && !document.querySelector('#uploaded-departments')");
+    await waitFor("[...document.querySelectorAll('.kpi-card')].some(card => card.innerText.includes('Needs review') && /\\b0\\b/.test(card.innerText))");
     assert.equal(await calls("c.path === '/dashboard/summary'"), connectedSummaryCalls);
     await viewports('uploaded-dashboard-quiet');
     await evaluate('window.fixture.uploadedSummary = null');
     await clickText('Refresh dashboard');
-    await waitFor("document.querySelector('#uploaded-departments')");
+    await waitFor("[...document.querySelectorAll('.kpi-card')].some(card => card.innerText.includes('127'))");
 
     await evaluate('scrollTo(0, 0)');
     await navigate('/transactions');

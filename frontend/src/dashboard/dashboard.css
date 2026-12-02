@@ -523,3 +523,44 @@
   .dashboard-compact .dash-grid:has(.area-trend):has(.area-activity):has(.area-categories) > .area-categories { grid-column: span 3; }
   .dashboard-compact .dash-grid:has(.area-trend):not(:has(.area-activity)):has(.area-categories) > .area-categories { grid-column: span 4; }
 }
+
+/* Combined Risk distribution card: donut + High / Medium / Low, then the
+   average risk score and evaluation coverage as compact meters (one card). */
+.dash-distribution.is-combined { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+.dist-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; padding-top: 14px; border-top: 1px solid var(--color-border-subtle); }
+.dist-metrics > :only-child { grid-column: 1 / -1; }
+.dist-metric { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 6px 10px; min-width: 0; }
+.dist-metric-label { color: var(--color-text-secondary); font: var(--text-caption); font-weight: 500; }
+.dist-metric-value { color: var(--color-text); font: 650 1.125rem/1 var(--font-sans); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dist-metric-value small { margin-left: 4px; color: var(--color-text-muted); font: var(--text-caption); font-weight: 500; letter-spacing: 0; }
+.dist-metric .dash-average-scale, .dist-metric .kpi-coverage-bar, .dist-metric .kpi-coverage-counts, .dist-scale-legend { grid-column: 1 / -1; }
+.dist-metric .dash-average-scale { height: 6px; margin-top: 2px; }
+.dist-metric .dash-average-scale > span { top: -3px; height: 12px; }
+.dist-scale-legend { display: grid; grid-template-columns: 50% 25% 25%; color: var(--color-text-muted); font-size: 11px; }
+.dist-metric .kpi-coverage-bar { margin-top: 2px; }
+.dist-metric .kpi-coverage-counts { gap: 2px 12px; font-size: 11.5px; }
+.dashboard-compact .area-dist .dash-card-body { align-content: start; }
+@container (max-width: 400px) { .dist-metrics { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1440px) and (min-width: 1200px) { .dashboard-compact .area-dist .dist-metrics { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .dist-metrics { grid-template-columns: minmax(0, 1fr); } }
+/* Final layout (≥1200px): Distribution | Risk by size, then Needs attention |
+   Recent transactions, then Risk trend full width. Stronger than the generic
+   "odd last pair" rule so no card is left alone beside an empty column. */
+@media (min-width: 1200px) {
+  .dashboard-compact .dash-grid:not(.is-assigned):has(.area-bands) > .dash-card.area-attention:nth-child(n) { grid-column: span 4; }
+  .dashboard-compact .dash-grid:not(.is-assigned):has(.area-bands) > .dash-card.area-recent:nth-child(n) { grid-column: span 8; }
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .dash-card.area-dist:nth-child(n),
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .dash-card.area-attention:nth-child(n) { grid-column: span 6; }
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .dash-card.area-recent:nth-child(n),
+  .dashboard-compact .dash-grid > .dash-card.area-trend:nth-child(n), .dashboard-compact .dash-grid > .dash-card.area-analytics-error:nth-child(n) { grid-column: 1 / -1; }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  .dashboard-compact .dash-grid:not(.is-assigned) > .dash-card.area-dist:nth-child(n), .dashboard-compact .dash-grid:not(.is-assigned) > .dash-card.area-attention:nth-child(n) { grid-column: span 6; }
+  .dashboard-compact .dash-grid:not(.is-assigned) > .dash-card.area-bands:nth-child(n), .dashboard-compact .dash-grid:not(.is-assigned) > .dash-card.area-recent:nth-child(n) { grid-column: 1 / -1; }
+}
+/* Recent transactions in the 8-column slot: keep the date fully visible. */
+@media (min-width: 768px) {
+  .dashboard-page .area-recent .recent-transactions-table td[data-label="Date"] { white-space: nowrap; }
+  .dashboard-page .area-recent .recent-transactions-table .truncate { max-width: 22ch; }
+  .dashboard-page .area-recent .recent-transactions-table th, .dashboard-page .area-recent .recent-transactions-table td { padding-inline: 14px; }
+}

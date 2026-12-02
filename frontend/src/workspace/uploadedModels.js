@@ -105,3 +105,49 @@ export function adaptFeedPage(response) {
   const items = Array.isArray(response?.items) ? response.items.map(adaptFeedTransaction).filter(Boolean) : [];
   return { items, total: Number.isSafeInteger(response?.total) && response.total >= 0 ? response.total : items.length };
 }
+
+// Files up to this size are aggregated from their authoritative per-record
+// results so the uploaded Dashboard can show the same risk visuals as the
+// connected one. Larger files show the summary counts only.
+export const UPLOADED_DETAIL_LIMIT = 2000;
+const BANDS = Object.freeze([[0, 1000], [1000, 5000], [5000, 10000], [10000, 50000], [50000, 100000], [100000, null]]);
+
+// Aggregates saved risk levels/scores, coverage and amount bands. Nothing is
+// computed that the backend did not record: unscored rows stay unscored.
+export function uploadedRiskModel(rows) {
+  const list = Array.isArray(rows) ? rows.filter((row) => row && typeof row === 'object') : [];
+  const riskCounts = { low: 0, medium: 0, high: 0 };
+  let scoreSum = 0; let scored = 0; let full = 0; let partial = 0; let none = 0;
+  const currencies = new Map();
+  for (const row of list) {
+    const risk = finite(row.risk_score);
+    const level = risk === null ? null : String(row.risk_level ?? '').toLowerCase();
+    if (risk !== null && Object.hasOwn(riskCounts, level)) { riskCounts[level] += 1; scoreSum += risk; scored += 1; }
+    const evaluated = Number(row.coverage?.evaluated); const totalRules = Number(row.coverage?.total);
+    if (row.processing_status && row.processing_status !== 'COMPLETED') none += 1;
+    else if (Number.isFinite(evaluated) && Number.isFinite(totalRules) && totalRules > 0 && evaluated >= totalRules) full += 1;
+    else if (Number.isFinite(evaluated) && evaluated > 0) partial += 1;
+    else none += 1;
+    const amount = finite(row.amount);
+    if (amount !== null && amount >= 0) {
+      const key = row.currency || null;
+      if (!currencies.has(key)) currencies.set(key, []);
+      currencies.get(key).push({ amount, level: risk === null ? null : level });
+    }
+  }
+  // One currency per chart; the most common one is shown, never combined.
+  const [currency, values = []] = [...currencies.entries()].sort((a, b) => b[1].length - a[1].length)[0] ?? [null, []];
+  const bands = BANDS.map(([lower, upper]) => {
+    const inBand = values.filter((item) => item.amount >= lower && (upper === null || item.amount < upper));
+    return { lower, upper, transactions: inBand.length, total_amount: inBand.reduce((sum, item) => sum + item.amount, 0),
+      low: inBand.filter((item) => item.level === 'low').length, medium: inBand.filter((item) => item.level === 'medium').length,
+      high: inBand.filter((item) => item.level === 'high').length, unscored: inBand.filter((item) => !['low', 'medium', 'high'].includes(item.level)).length };
+  });
+  const excluded = list.filter((row) => finite(row.amount) !== null).length - values.length;
+  return {
+    total: list.length, riskCounts, scored,
+    average: scored ? Math.round((scoreSum / scored) * 100) / 100 : null,
+    coverage: { totalTransactions: list.length, fullyEvaluated: full, partiallyEvaluated: partial, notEvaluated: none },
+    bands: values.length ? { currency, bands, excluded_other_currency: excluded } : null,
+  };
+}

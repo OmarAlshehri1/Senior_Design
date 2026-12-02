@@ -344,12 +344,14 @@ function AppState({ children }) {
   // authoritative views reconcile through REST. Bursts (including reconnect
   // catch-up and tab focus) collapse into one immediate and one trailing run.
   useEffect(() => {
+    // A single live transaction refreshes immediately (leading edge); a burst
+    // such as a bulk seed collapses into at most one reconcile every 2 seconds.
     const live = createInvalidationCoalescer(() => {
       setLiveRevision((value) => value + 1);
       refreshApplicationData();
-    });
+    }, { windowMs: 2000 });
     const unsubscribe = realtimeService.onMessage((event) => {
-      if (event?.type === 'alerts.changed' || event?.type === 'alerts.catch_up') live.trigger();
+      if (['alerts.changed', 'alerts.catch_up', 'transactions.changed'].includes(event?.type)) live.trigger();
     });
     const refreshVisible = () => { if (document.visibilityState === 'visible') live.trigger(); };
     window.addEventListener('focus', refreshVisible);

@@ -37,10 +37,13 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await pause(300);
     assert.equal(await calls('/analytics'), 1, 'no duplicate analytics request');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h => h.textContent)"),
-      ['Risk distribution', 'Risk by transaction size', 'Needs attention', 'Recent transactions', 'Risk trend', 'Audit outcomes', 'Top categories']);
-    // Secondary metrics and coverage live inside the KPI section, not as floating text or a large card.
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.kpi-section .kpi-secondary .kpi-mini dt')].map(n => n.textContent)"),
-      ['Medium risk', 'Low risk', 'Average risk score', 'Evaluation coverage']);
+      ['Risk distribution', 'Risk by transaction size', 'Needs attention', 'Recent transactions', 'Risk trend']);
+    // No Audit outcomes / Top categories cards, no standalone secondary metric cards, no Dashboard live pill.
+    assert.equal(await evaluate("document.querySelectorAll('.kpi-secondary, .kpi-mini, .area-activity, .area-categories, .page-header .live-status-chip').length"), 0);
+    assert.doesNotMatch(await text(), /Audit outcomes|Top categories|Live updates|have no category/);
+    // Medium / Low, average risk score and evaluation coverage live inside the Risk distribution card.
+    assert.match(await evaluate("document.querySelector('.area-dist').innerText"),
+      /High risk[\s\S]*Medium risk[\s\S]*Low risk[\s\S]*Average risk score[\s\S]*Evaluation coverage/);
 
     // Trend: runs are separate lines, the isolated day is a dot, nothing bridges gaps.
     assert.equal(await evaluate("document.querySelectorAll('.trend-line').length"), 2);
@@ -63,7 +66,7 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
       ['Under $1K', '$1K–5K', '$5K–10K', '$10K–50K', '$50K–100K', '$100K+']);
     assert.match(await evaluate("document.querySelector('.amount-bands-lead').innerText"), /\$100K\+/);
     assert.match(await evaluate("document.querySelector('.amount-bands').innerText"), /2 payments in other currencies not shown/);
-    assert.match(await evaluate("document.querySelector('.kpi-coverage').innerText"), /None\s*234/);
+    assert.match(await evaluate("document.querySelector('.area-dist .dist-coverage').innerText"), /None\s*234/);
     assert.match(await evaluate("document.querySelector('.attention').innerText"), /46[\s\S]*High risk\s*18[\s\S]*Medium risk\s*28/);
 
     // Period switching: a late 7-day response never replaces the newer 90-day selection.

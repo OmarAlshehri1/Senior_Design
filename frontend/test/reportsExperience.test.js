@@ -171,7 +171,8 @@ test('statuses use backend terminology and file saves always release object URLs
 
 test('Dashboard links to Reports only for report-authorized roles and imports hand off to the source summary', async () => {
   const dashboard = await readFile(new URL('../src/pages/Dashboard.jsx', import.meta.url), 'utf8');
-  assert.match(dashboard, /hasPermission\(effectiveRole, PERMISSIONS\.VIEW_REPORTS\) \? <ViewLink to="\/reports\?type=business">Reports<\/ViewLink> : null/);
+  // The Audit outcomes card (and its Reports link) was removed from the Dashboard.
+  assert.doesNotMatch(dashboard, /Audit outcomes|reports\?type=business/);
   const { ImportProgress } = await vite.ssrLoadModule('/src/components/feed/FeedResults.jsx');
   const done = { total: 3, inserted: 3, duplicates: 0, completed: 3, pending: 0, blocked: 0, rejected: 0 };
   assert.match(render(ImportProgress, { source: 'company a', progress: done, canSummarize: true }), /href="\/feed-review\?source_id=company%20a&amp;view=summary"[^>]*>Open Analysis Summary/);

@@ -74,6 +74,8 @@ async def publish_event(job: dict[str, Any]) -> None:
         # Publication attempts are at least once; offline clients need REST.
         await alert_manager.publish_created(job["alert_event"])
         await run_in_threadpool(jobs.acknowledge_event, job["transaction_id"])
+    elif job.get("status") == "COMPLETED" and not job.get("alert_event"):
+        await alert_manager.publish_transactions_changed()
 
 
 async def process_job(transaction_id: str) -> dict[str, Any] | None:

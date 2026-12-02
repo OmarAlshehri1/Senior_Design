@@ -57,20 +57,53 @@ export function InsightsStrip({ insights }) {
   </section>;
 }
 
-export function RiskDistribution({ riskCounts, riskOverview, summary, assigned, showAverage = true }) {
+// Evaluation coverage as one progress bar with Full / Partial / None counts.
+export function CoverageMeter({ coverage }) {
+  if (!coverage || !coverage.total) return null;
+  const [full, partial, none] = coverage.parts;
+  return <div className="dist-metric dist-coverage">
+    <span className="dist-metric-label">Evaluation coverage</span>
+    <strong className="dist-metric-value">{formatPercent(coverage.fullPercent)}<small>fully evaluated</small></strong>
+    <span className="kpi-coverage-bar" role="img" aria-label={coverage.parts.map((part) => `${part.label}: ${formatCount(part.value)}`).join('; ')}>
+      {coverage.parts.map((part) => part.percent ? <span key={part.key} className={`is-${part.key}`} style={{ width: `${part.percent}%` }} /> : null)}
+    </span>
+    <span className="kpi-coverage-counts">
+      <span className="is-full"><i aria-hidden="true" />Full <b>{formatCount(full.value)}</b></span>
+      <span className="is-partial"><i aria-hidden="true" />Partial <b>{formatCount(partial.value)}</b></span>
+      <span className="is-none"><i aria-hidden="true" />None <b>{formatCount(none.value)}</b></span>
+    </span>
+  </div>;
+}
+
+// Average risk score on the Low / Medium (50) / High (75) scale.
+export function AverageMeter({ average }) {
+  if (!Number.isFinite(average)) return null;
+  const tone = average >= 75 ? 'high' : average >= 50 ? 'medium' : 'low';
+  return <div className={`dist-metric dist-average tone-${tone}`}>
+    <span className="dist-metric-label">Average risk score</span>
+    <strong className="dist-metric-value">{formatScore(average)}<small>/100</small></strong>
+    <span className="dash-average-scale" aria-hidden="true"><span style={{ left: `${Math.min(100, Math.max(0, average))}%` }} /></span>
+    <span className="dist-scale-legend" aria-hidden="true"><span>Low</span><span>Medium 50</span><span>High 75</span></span>
+  </div>;
+}
+
+// One combined card: donut with High / Medium / Low, then the average risk
+// score and evaluation coverage underneath. Every value is authoritative.
+export function RiskDistribution({ riskCounts, riskOverview, summary, assigned, coverage = null, average }) {
   const total = riskCounts.low + riskCounts.medium + riskCounts.high;
-  if (total === 0) return <DashboardEmpty title={assigned ? 'No evaluated assigned transactions yet.' : 'No evaluated transactions yet.'}>
-    Risk levels appear once transactions are evaluated.</DashboardEmpty>;
+  const averageValue = average !== undefined ? average
+    : summary && summary.transactionsEvaluated > 0 && Number.isFinite(summary.averageRiskScore) ? summary.averageRiskScore : null;
   // One-decimal shares, consistent with the KPI row.
-  const precise = Object.fromEntries(['low', 'medium', 'high'].map((level) => [level, Math.round((riskCounts[level] / total) * 1000) / 10]));
-  return <div className="dash-distribution">
-    <DonutChart counts={riskCounts} percentages={precise ?? riskOverview} total={total} />
-    {showAverage && summary && summary.transactionsEvaluated > 0 && <div className="dash-average">
-      <span>Average risk score</span>
-      <strong>{formatScore(summary.averageRiskScore)}<small>/100</small></strong>
-      <span className="dash-average-scale" aria-hidden="true"><span style={{ left: `${Math.min(100, Math.max(0, summary.averageRiskScore))}%` }} /></span>
-      <span className="dash-average-legend" aria-hidden="true"><span>Low</span><span>Medium 50</span><span>High 75</span></span>
-    </div>}
+  const precise = total ? Object.fromEntries(['low', 'medium', 'high'].map((level) => [level, Math.round((riskCounts[level] / total) * 1000) / 10])) : riskOverview;
+  const metrics = (Number.isFinite(averageValue) || coverage?.total) && <div className="dist-metrics">
+    <AverageMeter average={averageValue} />
+    <CoverageMeter coverage={coverage} />
+  </div>;
+  return <div className="dash-distribution is-combined">
+    {total === 0
+      ? <DashboardEmpty title={assigned ? 'No evaluated assigned transactions yet.' : 'No evaluated transactions yet.'}>Risk levels appear once transactions are evaluated.</DashboardEmpty>
+      : <DonutChart counts={riskCounts} percentages={precise} total={total} />}
+    {metrics}
   </div>;
 }
 

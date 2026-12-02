@@ -91,6 +91,11 @@ test('collection states separate loading, refreshing, empty and failure with ret
 test('import UI has no batch override, main-population success claim, or deletion capability', async () => {
   const text = await readFile(new URL('../src/pages/CompanyImports.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(text, /9478|9,478|f948a097|apiClient\.delete/);
-  assert.match(text, /Files are saved to an uploaded workspace. Connected transactions remain separate/);
-  assert.match(text, /preview\.counts\.REJECTED > 0 \|\| preview\.conflicts > 0/);
+  assert.match(text, /preview\.counts\.REJECTED > 0 \|\| preview\.conflicts > 0/, 'any rejected row stops the automatic import');
+  // One action: no workflow step navigation and no permanent mapping wall.
+  assert.match(text, /Upload & Analyze/);
+  assert.doesNotMatch(text, /CompanyDataSteps|company-data-steps|Import steps/);
+  assert.match(text, /\{reviewing && mapping && upload && <MappingReview/, 'mapping appears only on Review mapping');
+  assert.match(text, /attention\?\.canReview && mapping && !reviewing/, 'Review mapping is offered only when automatic mapping cannot continue');
+  assert.match(text, /selectUploaded\(source\);\s*navigate\('\/'/, 'a finished import becomes the active source and opens the Dashboard');
 });

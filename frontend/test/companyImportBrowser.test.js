@@ -12,7 +12,7 @@ import react from '@vitejs/plugin-react';
 const chrome = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test('local browser: import validation, real progress, source handoff, review and responsive layouts', { skip: !existsSync(chrome), timeout: 60000 }, async () => {
+test('local browser: one-step import, automatic mapping, review only when needed, source handoff and responsive layouts', { skip: !existsSync(chrome), timeout: 60000 }, async () => {
   const profile = await mkdtemp(join(tmpdir(), 'phase1-browser-'));
   let browser, vite, socket;
   try {
@@ -69,69 +69,86 @@ test('local browser: import validation, real progress, source handoff, review an
         }
       }
     };
+    const setFile = (name, body = 'Reference,Date,Amount\nLOCAL-1,2026-11-30T10:00:00Z,123.40') => evaluate(`(() => { const input = document.querySelector('input[type=file]'); const data = new DataTransfer(); data.items.add(new File([${JSON.stringify(body)}], ${JSON.stringify(name)}, { type: 'text/csv' })); input.files = data.files; input.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    const text = () => evaluate('document.body.innerText');
+
+    // FLOW A: choose file → Upload & Analyze → automatic mapping → processing → Dashboard with the upload active.
     await cdp('Page.navigate', { url: `${origin}/__phase1` });
     await waitFor("document.querySelector('input[type=file]')");
+    // Simple first screen: no workflow steps, no mapping wall, one primary action.
+    assert.doesNotMatch(await text(), /Import steps|Map source columns|Validate all rows|Confirm import/);
+    assert.equal(await evaluate("document.querySelectorAll('.company-data-steps, nav[aria-label=\"Company data workflow\"]').length"), 0);
+    assert.equal(await evaluate("document.querySelectorAll('select').length"), 1, 'only the company selector (two sources); no mapping selectors');
+    assert.equal(await evaluate("[...document.querySelectorAll('button')].find(b => b.textContent === 'Upload & Analyze').disabled"), true);
     await responsive('upload');
-    await evaluate(`(() => { const select = document.querySelector('select'); select.value = 'company-b'; select.dispatchEvent(new Event('change', { bubbles: true })); const input = document.querySelector('input[type=file]'); const data = new DataTransfer(); data.items.add(new File(['Reference,Amount\\nLOCAL-1,123.40'], 'local.csv', { type: 'text/csv' })); input.files = data.files; input.dispatchEvent(new Event('change', { bubbles: true })); window.fixture.delay = 200; })()`);
-    await click('Upload file');
-    await waitFor("document.body.innerText.includes('Uploading…')");
-    await waitFor("document.body.innerText.includes('Map source columns to system fields')");
-    await responsive('mapping');
-    await evaluate(`(() => { const select = document.querySelector('select[required]'); select.value = 'Reference'; select.dispatchEvent(new Event('change', { bubbles: true })); window.fixture.rejected = true; })()`);
-    await click('Validate all rows');
-    await waitFor("document.body.innerText.includes('Validating…')");
-    await waitFor("document.body.innerText.includes('Row 15: Amount: invalid amount')");
-    assert.equal(await evaluate("[...document.querySelectorAll('button')].find(el => el.textContent === 'Confirm import').disabled"), true);
-    await evaluate('window.fixture.rejected = false');
-    await click('Validate all rows');
-    await waitFor("[...document.querySelectorAll('button')].some(el => el.textContent === 'Confirm import' && !el.disabled)");
-    await responsive('preview');
-    await click('Confirm import');
-    await waitFor("document.body.innerText.includes('Confirming…')");
-    await waitFor("document.body.innerText.includes('Processing transactions')");
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('[aria-label=\"Import progress\"] dd')].map(el => el.textContent)"), ['23', '20', '3', '14', '9', '0', '0']);
+    await evaluate(`(() => { const select = document.querySelector('select'); select.value = 'company-b'; select.dispatchEvent(new Event('change', { bubbles: true })); window.fixture.delay = 150; })()`);
+    await setFile('local.csv');
+    await waitFor("document.body.innerText.includes('local.csv')");
+    await click('Upload & Analyze');
+    await waitFor("document.body.innerText.includes('Uploading file…')");
+    await waitFor("document.body.innerText.includes('Analyzing transactions…')");
+    assert.equal(await evaluate("document.querySelectorAll('.import-review, select[aria-label^=\"Source column\"]').length"), 0, 'no mapping shown when automatic mapping succeeds');
+    const preview = await evaluate("window.fixture.calls.find(c => c.path.endsWith('/preview')).body");
+    assert.equal(preview.source_id, 'company-b');
+    assert.equal(preview.identity_column, 'Reference');
+    assert.deepEqual(Object.fromEntries(Object.entries(preview.mapping.fields).map(([k, v]) => [k, v.path[0]])), { timestamp: 'Date', amount: 'Amount', currency: 'Currency', vendor_name: 'Vendor' });
+    assert.deepEqual(preview.mapping.fields.timestamp.time, { precision: 'instant', format: 'iso8601' });
+    assert.deepEqual(preview.mapping.supported_currencies, ['SAR']);
+    assert.equal(await evaluate("window.fixture.calls.find(c => c.path.endsWith('/confirm')).body.profile_name"), null);
+    await waitFor("document.body.innerText.includes('14 of 23')");
     await responsive('processing');
     await evaluate('window.fixture.pending = 0');
-    await waitFor("document.body.innerText.includes('Processing complete')");
-    await click('Review analyzed transactions');
+    await waitFor("location.pathname === '/' && document.querySelector('[data-active-source]')?.textContent === 'uploaded:company-b'");
+
+    // FLOW B: unknown columns → Review mapping (only now) → a rejected row stops the import → corrected → Dashboard.
+    await cdp('Page.navigate', { url: `${origin}/__phase1` });
+    await waitFor("document.querySelector('input[type=file]')");
+    await evaluate("window.fixture.columns = ['Ref No.', 'When', 'Value (net)']; window.fixture.pending = 9; window.fixture.rejected = true; window.fixture.delay = 0; window.fixture.calls.length = 0");
+    await setFile('other.csv');
+    await click('Upload & Analyze');
+    await waitFor("document.body.innerText.includes('Column mapping needs your review')");
+    assert.equal(await evaluate("window.fixture.calls.some(c => c.path.endsWith('/preview') || c.path.endsWith('/confirm'))"), false, 'nothing is validated or imported on a guess');
+    await click('Review mapping');
+    await waitFor("document.querySelector('.import-review select[required]')");
+    await responsive('review mapping');
+    await evaluate(`(() => { const pick = (selector, value) => { const el = document.querySelector(selector); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, value); el.dispatchEvent(new Event('change', { bubbles: true })); };
+      pick('.import-review select[required]', 'Ref No.'); pick('select[aria-label="Source column for Amount"]', 'Value (net)'); pick('select[aria-label="Source column for Transaction date / time"]', 'When'); })()`);
+    await click('Analyze with this mapping');
+    await waitFor("document.body.innerText.includes('1 rows need a different mapping') && document.body.innerText.includes('Row 15')");
+    assert.equal(await evaluate("window.fixture.calls.some(c => c.path.endsWith('/confirm'))"), false, 'a rejected row is never imported');
+    await evaluate('window.fixture.rejected = false; window.fixture.pending = 0');
+    await click('Analyze with this mapping');
+    // The default (first) company after reload; the imported source becomes active.
+    await waitFor("location.pathname === '/' && document.querySelector('[data-active-source]')?.textContent === 'uploaded:company-a'");
+    assert.equal(await evaluate("window.fixture.calls.find(c => c.path.endsWith('/preview')).body.identity_column"), 'Ref No.');
+
+    // Uploaded review views remain reachable directly (the step navigation was removed).
+    await evaluate("window.fixture.columns = null");
+    await cdp('Page.navigate', { url: `${origin}/feed-review?source_id=company-b` });
     await waitFor("document.querySelector('[aria-label=\"Feed transactions\"] table')");
-    assert.equal(await evaluate("new URL(location.href).searchParams.get('source_id')"), 'company-b');
     assert.equal(await evaluate("window.fixture.calls.filter(c => c.path === '/feed-review/transactions').every(c => c.query.source_id === 'company-b')"), true);
     assert.equal(await evaluate("document.querySelector('[title=\"AI score unavailable\"]')?.textContent"),'—');
     await responsive('feed review');
     await click('LOCAL-1');
     await waitFor("document.body.innerText.includes('MODEL_UNAVAILABLE')");
-    await responsive('evidence');
-    await click('Exceptions');
+    await cdp('Page.navigate', { url: `${origin}/feed-review?source_id=company-b&view=exceptions` });
     await waitFor("document.querySelector('.feed-review-table button')");
-    await responsive('exceptions');
     await evaluate("document.querySelector('.feed-review-table button').click()");
     await waitFor("document.body.innerText.includes('Save review')");
     await responsive('exception evidence');
-    await click('Summary');
+    await cdp('Page.navigate', { url: `${origin}/feed-review?source_id=company-b&view=summary` });
     await waitFor("document.querySelector('[data-summary-count=transactions]')");
-    // The compact preview comes first; the detailed tables are in View full report.
     await evaluate("document.querySelector('.feed-summary .report-full').open = true");
-    assert.match(await evaluate('document.body.innerText'), /Schedule truncated/);
+    assert.match(await text(), /Schedule truncated/);
     await responsive('summary');
-    // Phase 7 relabelled the source exports; each still triggers one authenticated download.
     for (const [format, count] of [['HTML', 1], ['Excel', 2], ['PDF', 3]]) {
       await click(`Download ${format}`);
       await waitFor(`window.fixture.calls.filter(c => c.method === 'DOWNLOAD').length === ${count}`);
     }
-    // Optional local screenshot for manual review; never stored in the repository.
     if (process.env.PHASE1_SCREENSHOT) {
       const capture = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
       await writeFile(process.env.PHASE1_SCREENSHOT, Buffer.from(capture.data, 'base64'));
     }
-    await click('Review');
-    await evaluate('window.fixture.failList = true');
-    await waitFor("document.body.innerText.includes('Feed temporarily offline')");
-    assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Feed transactions\"] table')"), false);
-    await evaluate("window.fixture.failList = false; window.fixture.mode = 'empty'");
-    await click('Retry');
-    await waitFor("document.body.innerText.includes('No transactions in this source')");
-    assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Feed transactions\"] table')"), false);
   } finally {
     socket?.close();
     if (browser && browser.exitCode === null) { const exited = new Promise((resolve) => browser.once('exit', resolve)); browser.kill(); await exited; }

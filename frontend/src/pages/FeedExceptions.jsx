@@ -1,5 +1,4 @@
 import { formatDateOnly, formatTimestamp } from '../utils/dateTime.js';
-import CompanyDataSteps from '../components/feed/CompanyDataSteps.jsx';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { apiClient } from '../services/apiClient.js';
 import useAuthorization from '../auth/useAuthorization.js';
@@ -29,7 +28,7 @@ const score = (value, missing = 'Unavailable') => (value == null ? missing : `${
 // Uploaded rule exceptions, presented through the same review experience as
 // application alerts. They keep their own storage and review workflow: no
 // application alert exists for them and review decisions never change rule outcomes.
-export default function FeedExceptions({ source, showSteps = false }) {
+export default function FeedExceptions({ source }) {
   const { effectiveRole } = useAuthorization();
   // Refreshes with the shared application refresh when mounted inside the app shell.
   const { dataRevision = 0 } = useContext(AppContext) ?? {};
@@ -118,7 +117,6 @@ export default function FeedExceptions({ source, showSteps = false }) {
   const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / PAGE_SIZE));
 
   return <div className="feed-review-queue">
-    {showSteps && <CompanyDataSteps source={source} active="exceptions" />}
     {busy && <p className="inline-status" role="status">{busy}</p>}
     {selected && <div ref={detailRef}><Panel id="feed-review-detail-heading" title={detail ? `Review · ${detail.record_id}` : 'Review'} className="feed-review-detail"
       actions={<><button className="btn btn-ghost btn-sm" type="button" disabled={!!busy} onClick={() => setRevision((value) => value + 1)}>Reload</button>

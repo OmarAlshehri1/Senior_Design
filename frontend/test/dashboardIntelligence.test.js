@@ -31,7 +31,9 @@ test('KPI cards render backend values, valid percentages only, and no fixed tota
   const { default: Cards } = await vite.ssrLoadModule('/src/components/SummaryCards.jsx');
   const html = text(render(Cards, { summary: { totalTransactions: 12480, transactionsEvaluated: 12410, highRiskTransactions: 532, activeAlerts: 46, averageRiskScore: 31.47 },
     riskCounts: { low: 10004, medium: 1874, high: 532 }, attention: { high: 18, medium: 28 } }));
-  for (const value of ['12,480', '12,410', '532', '46', '99.4% evaluated', '4.3% of evaluated', '18 high · 28 medium', '31.5']) assert.match(html, new RegExp(value.replace(/[.+]/g, '\\$&')));
+  for (const value of ['12,480', '12,410', '532', '46', '99.4% evaluated', '4.3% of evaluated', '18 high · 28 medium']) assert.match(html, new RegExp(value.replace(/[.+]/g, '\\$&')));
+  // Medium, Low, Average risk score and Evaluation coverage moved into the Risk distribution card.
+  assert.doesNotMatch(html, /Medium risk|Low risk|Average risk score|Evaluation coverage|kpi-secondary/);
   const zero = text(render(Cards, { summary: { totalTransactions: 0, transactionsEvaluated: 0, highRiskTransactions: 0, activeAlerts: 0, averageRiskScore: 0 }, riskCounts: { low: 0, medium: 0, high: 0 } }));
   assert.doesNotMatch(zero, /NaN|Infinity|undefined/);
   assert.match(zero, /No transactions yet/);
@@ -54,7 +56,11 @@ test('risk distribution percentages are exact, and a zero population is an expli
   assert.match(html, /High risk 532 4\.3%/);
   assert.match(html, /Medium risk 1,874 15\.1%/);
   assert.match(html, /Low risk 10,004 80\.6%/);
-  assert.match(html, /31\.5/);
+  assert.match(html, /Average risk score 31\.5 \/100/);
+  // One combined card: High / Medium / Low, average risk score and evaluation coverage.
+  const coverage = coverageModel({ totalTransactions: 12480, fullyEvaluated: 12400, partiallyEvaluated: 10, notEvaluated: 70 });
+  const combined = text(render(RiskDistribution, { riskCounts: { low: 10004, medium: 1874, high: 532 }, summary: { transactionsEvaluated: 12410, averageRiskScore: 31.47 }, coverage }));
+  assert.match(combined, /High risk 532[\s\S]*Medium risk 1,874[\s\S]*Low risk 10,004[\s\S]*Average risk score 31\.5 \/100[\s\S]*Evaluation coverage 99\.4% ?fully evaluated[\s\S]*Full 12,400 Partial 10 None 70/);
   const empty = text(render(RiskDistribution, { riskCounts: { low: 0, medium: 0, high: 0 }, riskOverview: { low: 0, medium: 0, high: 0 }, assigned: true }));
   assert.match(empty, /No evaluated assigned transactions yet/);
   assert.doesNotMatch(empty, /0%/);

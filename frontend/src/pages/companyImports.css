@@ -1,34 +1,41 @@
-.company-imports fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.company-imports .import-table { overflow-x: auto; max-width: 100%; }
-.company-imports td { overflow-wrap: anywhere; min-width: 75px; }
-.company-imports input, .company-imports select { max-width: 100%; }
-.company-imports section, .company-imports label { min-width: 0; }
-.company-imports li { overflow-wrap: anywhere; line-height: 1.8; }
 .company-imports { min-width: 0; }
-.company-imports .import-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; padding: 0; list-style: none; margin-block: 24px; }
-.import-steps li { display: flex; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--color-border, #d9e2ed); border-radius: 8px; font-size: 13px; }
-.import-steps li[aria-current] { background: var(--color-primary-soft, #edf4fc); border-color: var(--color-primary, #245b93); font-weight: 600; }
-.import-steps li > span { font-weight: 700; }
-.company-imports .import-limits { font-weight: 600; }
-.company-imports .mapping-field { padding: 12px; border: 1px solid var(--color-border, #d9e2ed); border-radius: 8px; background: var(--color-surface-subtle, #f7f9fc); }
-.company-imports .mapping-field small { font-weight: 400; }
-.company-imports .mapping-field code { font-size: 12px; color: var(--color-text-muted, #49627a); }
-.company-imports .import-settings { display: flex; flex-wrap: wrap; gap: 12px; }
-.company-imports summary { cursor: pointer; padding: 12px 0; }
 .company-imports .import-counts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
-.company-imports .validation-rejected { border-color: var(--color-high-border, #e4b1a9); }
-.company-imports .validation-partial { border-color: var(--color-medium-border, #d9bc68); }
-.company-imports .import-progress-label { display: flex; width: 100%; }
-.company-imports progress { width: 100%; height: 16px; accent-color: var(--color-primary, #245b93); }
-.company-imports .btn-primary { display: inline-flex; min-height: 44px; align-items: center; }
-.company-imports input, .company-imports select { width: 100%; min-width: 0; }
-.company-imports label { max-width: 100%; }
+.company-imports progress { width: 100%; height: 8px; accent-color: var(--color-primary, #245b93); }
+
+/* Import Transactions: one card, one file picker, one action. */
+.import-simple { max-width: 760px; }
+.import-card { display: grid; gap: 16px; padding: 24px; border: 1px solid var(--color-border); border-radius: var(--radius-lg, 12px); background: var(--color-surface); box-shadow: var(--shadow-sm, none); }
+.import-card > p { margin: 0; }
+.import-source { display: grid; gap: 6px; max-width: 320px; color: var(--color-text-secondary); font: var(--text-label); }
+.import-drop { position: relative; display: flex; align-items: center; gap: 16px; min-height: 96px; padding: 20px; border: 1.5px dashed var(--color-border-strong); border-radius: var(--radius-md, 10px); background: var(--color-surface-subtle); cursor: pointer; transition: border-color var(--motion, 150ms), background var(--motion, 150ms); }
+.import-drop:hover, .import-drop:focus-within { border-color: var(--color-primary); background: var(--color-primary-soft); }
+.import-drop.has-file { border-style: solid; border-color: var(--color-primary-border, var(--color-primary)); background: var(--color-surface); }
+.import-drop.is-disabled { cursor: progress; opacity: 0.75; }
+.import-drop input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
+.import-drop:focus-within { box-shadow: var(--ring, 0 0 0 3px rgba(36, 91, 147, 0.25)); }
+.import-drop-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 10px; background: var(--color-primary-soft); color: var(--color-primary); }
+.import-drop-text { display: grid; gap: 4px; min-width: 0; }
+.import-drop-text strong { overflow: hidden; color: var(--color-text); font: 600 0.9375rem/1.3 var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+.import-drop-text small { color: var(--color-text-muted); font: var(--text-caption); }
+.import-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.import-actions .btn { min-height: 44px; }
+.import-actions .import-go { min-width: 180px; justify-content: center; }
+.import-status { display: grid; gap: 8px; color: var(--color-text-secondary); font: var(--text-body); }
+.import-error { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--color-high-soft); color: var(--color-high); }
+.import-attention { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--color-medium-border, #d9bc68); border-radius: 8px; background: var(--color-medium-soft); }
+.import-attention p { margin: 0; color: var(--color-text-secondary); font: var(--text-caption); overflow-wrap: anywhere; }
+.import-review { display: grid; gap: 14px; padding-top: 16px; border-top: 1px solid var(--color-border-subtle); }
+.import-review h2 { margin: 0; font-size: 1rem; }
+.import-review p { margin: 0; }
+.import-review-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.import-review-grid label { display: grid; gap: 6px; min-width: 0; color: var(--color-text-secondary); font: var(--text-label); }
+.import-review-grid small { font-weight: 400; color: var(--color-text-muted); }
+.import-formats summary { cursor: pointer; padding: 6px 0; color: var(--color-text-secondary); font: var(--text-label); }
+.import-formats[open] .import-review-grid { margin-top: 8px; }
+.import-review > .btn { justify-self: start; min-height: 44px; }
 @media (max-width: 767px) {
-  .company-imports section[aria-label] { padding: 16px; }
-  .company-imports fieldset > label { display: flex; margin-right: 0; }
-  .company-imports button, .company-imports select, .company-imports input { min-height: 44px; }
-  .company-imports .import-table table { min-width: 750px; }
+  .import-card { padding: 16px; }
+  .import-review-grid { grid-template-columns: minmax(0, 1fr); }
+  .import-actions > .btn { flex: 1 1 100%; }
+  .company-imports select, .company-imports input:not([type=file]) { min-height: 44px; }
 }
-.import-workspace-callout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-5); border: 1px solid var(--color-primary-border); border-radius: var(--radius-md); background: var(--color-primary-soft); }
-.import-workspace-callout h2 { margin: 0 0 var(--space-1); }
-.import-workspace-callout p { margin: 0; max-width: 70ch; }

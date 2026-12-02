@@ -12,7 +12,6 @@ import { PageHeader, Panel, Badge } from '../components/ui/Layout.jsx';
 import { SelectField } from '../components/ui/Filters.jsx';
 import './feedReview.css';
 import DateTime from '../components/DateTime.jsx';
-import CompanyDataSteps from '../components/feed/CompanyDataSteps.jsx';
 
 const time = (value) => value ? formatTimestamp(value, { seconds: false }) : 'Unavailable';
 
@@ -127,7 +126,6 @@ export default function FeedReview({ workspaceSource = null }) {
 
   return <div className={`page feed-review-page${workspaceSource ? ' is-workspace' : ''}`}>
     <PageHeader eyebrow={workspaceSource ? 'Uploaded data' : 'Company data'} title={exceptions ? 'Exceptions' : summary ? 'Analysis Summary' : 'Uploaded Transactions'} />
-    {!exceptions && !summary && <CompanyDataSteps source={source} active="review" />}
     {!workspaceSource && <section className="filter-bar feed-review-toolbar" aria-label="Uploaded transaction controls">
       <SelectField label="Company file" value={source} onChange={(value) => {
         setSearchParams({ source_id: value, ...(summary ? { view: 'summary' } : exceptions ? { view: 'exceptions' } : {}) }); setPage(1); setSelected(null); setDetail(null); setModelReview(false);
@@ -137,8 +135,8 @@ export default function FeedReview({ workspaceSource = null }) {
       </div>}
     </section>}
     {modelReview && canReviewModel && <PaymentsModelReview />}
-    {exceptions && !summary && source && <FeedExceptions key={source} source={source} showSteps />}
-    {summary && source && <FeedSummary key={source} source={source} compactHeader showSteps />}
+    {exceptions && !summary && source && <FeedExceptions key={source} source={source} />}
+    {summary && source && <FeedSummary key={source} source={source} compactHeader />}
     {error && <div role="alert"><p>{error}</p><button className="btn btn-secondary" onClick={() => source ? setListRetry((n) => n + 1) : setRetry((n) => n + 1)}>Retry</button></div>}
     {loading && <p className="feed-status" role="status">Loading saved results…</p>}
     {!loading && !error && !sources.length && <p>No company files are assigned to you or your team.</p>}

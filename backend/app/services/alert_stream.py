@@ -33,6 +33,10 @@ class AlertConnectionManager:
         # team and assignment visibility rules.
         await self._broadcast({"type": "alerts.changed", "occurred_at": occurred_at})
 
+    async def publish_transactions_changed(self) -> None:
+        # Payload-free invalidation: clients reload through authorized REST.
+        await self._broadcast({"type": "transactions.changed"})
+
     async def publish_cases_changed(self) -> None:
         # Payload-free: no case id, author or text. An open case page reloads
         # its own bundle through the authorized REST endpoint.

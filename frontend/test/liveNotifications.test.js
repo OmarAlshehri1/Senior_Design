@@ -272,7 +272,8 @@ test('one websocket subscription and no notification fabricated from transaction
   const [alerts, context, dialog, center] = await Promise.all(['pages/Alerts.jsx', 'context/AppContext.jsx', 'components/LiveTransactionDialog.jsx', 'components/NotificationCenter.jsx'].map(read));
   assert.doesNotMatch(alerts, /realtimeService/, 'the Alerts page reuses the shared reconcile instead of a second subscription');
   assert.equal((context.match(/realtimeService\.onMessage/g) ?? []).length, 1);
-  assert.match(context, /onMessage\(\(event\) => \{\s*if \(event\?\.type === 'alerts\.changed' \|\| event\?\.type === 'alerts\.catch_up'\) live\.trigger\(\);/);
+  assert.match(context, /onMessage\(\(event\) => \{\s*if \(\['alerts\.changed', 'alerts\.catch_up', 'transactions\.changed'\]\.includes\(event\?\.type\)\) live\.trigger\(\);/);
+  assert.match(context, /createInvalidationCoalescer\([\s\S]*?\{ windowMs: 2000 \}\)/, 'seed bursts collapse into one reconcile per window');
   assert.doesNotMatch(context, /setNotifications\(\s*\[?\s*event|setLiveNotification\(\s*\{[^}]*event/);
   assert.doesNotMatch(dialog, /setLiveNotification|showNotification|risk_level\s*===\s*'(HIGH|MEDIUM)'/);
   assert.doesNotMatch(`${center}${context}`, /localStorage|sessionStorage|document\.cookie/, 'read state is never persisted client-side');

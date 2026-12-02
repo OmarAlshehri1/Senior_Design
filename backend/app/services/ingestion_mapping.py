@@ -3,8 +3,9 @@ import re
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 MAPPING_ENGINE_VERSION = "1.0.0"
 TEXT_LIMITS = {"vendor_id": 50, "vendor_name": 150, "invoice_number": 50,
@@ -31,9 +32,28 @@ class NumberFormat(StrictModel):
 class TimeFormat(StrictModel):
     precision: Literal["instant", "date", "year"] = "instant"
     format: str = "iso8601"
+    # Declared IANA zone for date-times written without an offset (for example
+    # "2026-02-09 23:28:00" exported in local business time). Values that carry
+    # their own offset are never re-interpreted. Omitted from the stored mapping
+    # when unset, so existing mappings and revisions are unchanged.
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @model_serializer(mode="wrap")
+    def omit_unset_timezone(self, handler):
+        data = handler(self)
+        if isinstance(data, dict) and data.get("timezone") is None:
+            data.pop("timezone", None)
+        return data
 
     @model_validator(mode="after")
     def explicit_format(self):
+        if self.timezone is not None:
+            if self.precision != "instant":
+                raise ValueError("A declared time zone applies only to instant precision")
+            try:
+                ZoneInfo(self.timezone)
+            except (ZoneInfoNotFoundError, ValueError):
+                raise ValueError("Unknown time zone") from None
         if self.format == "iso8601":
             if self.precision != "instant":
                 raise ValueError("ISO instant format requires instant precision")
@@ -164,6 +184,8 @@ def parse_time(value: Any, spec: TimeFormat) -> tuple[str | None, str | None, st
             return None, f"{instant.year:04d}", "year"
         if spec.precision == "date":
             return None, instant.date().isoformat(), "date"
+    if instant.tzinfo is None and spec.timezone:
+        instant = instant.replace(tzinfo=ZoneInfo(spec.timezone))
     if instant.tzinfo is None:
         raise ValueError("TIMESTAMP_TIMEZONE_MISSING")
     try:

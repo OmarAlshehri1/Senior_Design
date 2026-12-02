@@ -1,4 +1,3 @@
-import CompanyDataSteps from '../components/feed/CompanyDataSteps.jsx';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../services/apiClient.js';
 import { Badge } from '../components/ui/Layout.jsx';
@@ -19,7 +18,7 @@ const count = (value) => (Number.isFinite(value) ? value.toLocaleString('en-US')
 
 // Source-scoped report of uploaded company transactions. This population is
 // separate from Business Reports and the main Dashboard.
-export default function FeedSummary({ source, compactHeader = false, showSteps = !compactHeader }) {
+export default function FeedSummary({ source, compactHeader = false }) {
   const [teams, setTeams] = useState([]);
   const [team, setTeam] = useState('');
   const [mode, setMode] = useState('all');
@@ -69,7 +68,6 @@ export default function FeedSummary({ source, compactHeader = false, showSteps =
   const extraCounts = report ? Object.entries(report.counts ?? {}).filter(([key]) => !KNOWN.has(key)) : [];
 
   return <section className="feed-summary" aria-labelledby="feed-summary-heading" aria-busy={loading}>
-    {showSteps && <CompanyDataSteps source={source} active="summary" />}
     <header className="feed-summary-header">
       <div>
         <p className="page-eyebrow">{compactHeader ? 'Analysis summary · uploaded file' : 'Uploaded company data'}</p>

@@ -15,8 +15,11 @@ export function createImportMapping(columns, settings) {
         thousands_separator: settings.thousands || null, unit_scale: '1' };
     }
     if (field === 'timestamp') {
-      fields[field].time = settings.timeFormat === 'iso8601'
-        ? { precision: 'instant', format: 'iso8601' }
+      // Formats with a clock time are instants; a declared time zone is sent only
+      // when the file's date-times carry no offset of their own.
+      const instant = settings.timeFormat === 'iso8601' || /%H/.test(settings.timeFormat);
+      fields[field].time = instant
+        ? { precision: 'instant', format: settings.timeFormat, ...(settings.timezone ? { timezone: settings.timezone } : {}) }
         : { precision: 'date', format: settings.timeFormat };
     }
   }
@@ -30,7 +33,7 @@ export function restoreImportMapping(profile) {
   const number = fields.amount?.number || fields.approval_limit?.number;
   return { columns: Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, value.path[0]])),
     identity: profile.identity_column, settings: { decimal: number?.decimal_separator || '.',
-      thousands: number?.thousands_separator || '', timeFormat: fields.timestamp?.time?.format || 'iso8601',
+      thousands: number?.thousands_separator || '', timeFormat: fields.timestamp?.time?.format || 'iso8601', timezone: fields.timestamp?.time?.timezone || '',
       currencies: profile.mapping.supported_currencies.join(','),
       actorNamespace: profile.mapping.actor_namespace || '', vendorNamespace: profile.mapping.vendor_namespace || '' } };
 }

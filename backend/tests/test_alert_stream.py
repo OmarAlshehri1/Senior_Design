@@ -98,3 +98,15 @@ def test_case_change_signal_carries_no_case_data() -> None:
 
     asyncio.run(exercise())
     assert websocket.messages == [{"type": "cases.changed"}]
+
+
+def test_transaction_change_signal_carries_no_transaction_data() -> None:
+    manager = AlertConnectionManager()
+    websocket = FakeWebSocket()
+
+    async def exercise() -> None:
+        await manager.connect(websocket)
+        await manager.publish_transactions_changed()
+
+    asyncio.run(exercise())
+    assert websocket.messages == [{"type": "transactions.changed"}]

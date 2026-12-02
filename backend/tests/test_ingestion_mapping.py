@@ -245,3 +245,24 @@ def test_offline_configuration_check_has_no_database_calls_or_payload_output(tmp
     assert ("VALID_MAPPING engine=" if valid else "INVALID_MAPPING:") in output
     assert "do-not-print" not in output
     assert "employees-A" not in output
+
+
+def test_declared_timezone_applies_only_to_offsetless_instants():
+    from app.services.ingestion_mapping import MappingConfiguration, TimeFormat, parse_time
+    zone = TimeFormat(format="%Y-%m-%d %H:%M:%S", precision="instant", timezone="Asia/Riyadh")
+    assert parse_time("2026-02-09 23:28:00", zone) == ("2026-02-09T20:28:00+00:00", None, "instant")
+    iso = TimeFormat(timezone="Asia/Riyadh")
+    # A value that carries its own offset is never re-interpreted.
+    assert parse_time("2026-02-09T23:28:00Z", iso)[0] == "2026-02-09T23:28:00+00:00"
+    assert parse_time("2026-02-09T23:28:00", iso)[0] == "2026-02-09T20:28:00+00:00"
+    import pytest
+    with pytest.raises(ValueError, match="TIMESTAMP_TIMEZONE_MISSING"):
+        parse_time("2026-02-09 23:28:00", TimeFormat(format="%Y-%m-%d %H:%M:%S", precision="instant"))
+    with pytest.raises(ValueError):
+        TimeFormat(format="%Y-%m-%d", precision="date", timezone="Asia/Riyadh")
+    with pytest.raises(ValueError):
+        TimeFormat(format="%Y-%m-%d %H:%M:%S", timezone="Mars/Olympus")
+    # Unset zones are omitted, so existing stored mappings and revisions are unchanged.
+    config = MappingConfiguration.model_validate({"schema_version": "1.0", "fields": {
+        "timestamp": {"path": ["d"], "time": {"precision": "instant", "format": "iso8601"}}}})
+    assert "timezone" not in config.model_dump(mode="json")["fields"]["timestamp"]["time"]

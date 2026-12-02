@@ -477,6 +477,10 @@ async def create_transaction(
             ) from exc
 
         await alert_manager.publish_created(alert)
+    else:
+        # No alert: still tell open screens that a new transaction exists so the
+        # Dashboard and Transactions reconcile without a manual refresh.
+        await alert_manager.publish_transactions_changed()
 
     explanation: str | None = None
 

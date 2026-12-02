@@ -77,7 +77,7 @@ test('local browser: live creation, roles, pending response, errors, refresh, no
     };
     const setInput = (name, value) => evaluate(`(() => { const input = document.querySelector('input[name="${name}"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     const posts = () => evaluate("window.fixture.calls.filter(c => c.method === 'POST').length");
-    const getCounts = () => evaluate("Object.fromEntries(['/transactions', '/dashboard/summary', '/dashboard/categories', '/alerts', '/notifications'].map(path => [path, window.fixture.calls.filter(c => c.path === path && c.method === 'GET').length]))");
+    const getCounts = () => evaluate("Object.fromEntries(['/transactions', '/dashboard/summary', '/alerts', '/notifications'].map(path => [path, window.fixture.calls.filter(c => c.path === path && c.method === 'GET').length]))");
     await cdp('Page.navigate', { url: `${origin}/__phase2?role=AUDITOR` });
     await waitFor("window.fixture && document.body.innerText.includes('Recent assigned transactions')");
     assert.equal(await evaluate("document.body.innerText.includes('Run live transaction')"), false);

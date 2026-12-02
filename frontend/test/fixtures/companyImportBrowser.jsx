@@ -5,6 +5,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import AuthorizationContext from '../../src/auth/authorizationStore.js';
 import { apiClient } from './companyImportApi.js';
 import CompanyImports from '../../src/pages/CompanyImports.jsx';
+import WorkspaceProvider, { useWorkspace } from '../../src/workspace/WorkspaceProvider.jsx';
 import FeedReview from '../../src/pages/FeedReview.jsx';
 import '../../src/styles/tokens.css';
 import '../../src/styles/base.css';
@@ -12,13 +13,14 @@ import '../../src/styles/components.css';
 import '../../src/styles/shell.css';
 import '../../src/styles/pages.css';
 
-const columns = ['Reference', 'Amount', 'Currency', 'Vendor'];
+const columns = ['Reference', 'Date', 'Amount', 'Currency', 'Vendor'];
+const sample = [{ row: 2, record: { Reference: 'LOCAL-1', Date: '2026-11-30T10:00:00Z', Amount: '123.40', Currency: 'SAR', Vendor: 'Local supplier' } }];
 const row = { id: 'local-row', record_id: 'LOCAL-1', source_id: 'company-b', vendor_name: 'Local supplier', amount: '123.40', currency: 'SAR',
   source_date: '2026-11-30', received_at: '2026-11-30T10:00:00Z', evaluated_at: '2026-11-30T10:01:00Z',
   processing_status: 'COMPLETED', coverage: { evaluated: 3, total: 5 }, rule_score: 50, ai_score: null, risk_score: null, risk_level: null,
   unscored_reason: 'MODEL_UNAVAILABLE', rules: [{ rule_key: 'DUPLICATE_PAYMENTS', status: 'FAILED', detail: 'Matching invoice found.', gate_reasons: [] }],
   review: { status: 'OPEN', team_id: null, version: 0 }, evidence: [], events: [], event_count: 0 };
-window.fixture = { calls: [], mode: 'ready', rejected: false, pending: 9, failProgress: false, failList: false, failSummary: false, delay: 0 };
+window.fixture = { calls: [], columns: null, mode: 'ready', rejected: false, pending: 9, failProgress: false, failList: false, failSummary: false, delay: 0 };
 const f = window.fixture;
 apiClient.get = async (path, options) => {
   f.calls.push({ method: 'GET', path, query: options?.query });
@@ -50,7 +52,8 @@ apiClient.get = async (path, options) => {
 apiClient.postRaw = async (path, file, options) => {
   f.calls.push({ method: 'UPLOAD', path, query: options.query });
   if (f.delay) await new Promise((resolve) => setTimeout(resolve, f.delay));
-  return { id: 'local-batch', filename: file.name, total: 23, columns, sheets: [], sheet: null };
+  const cols = f.columns ?? columns;
+  return { id: 'local-batch', filename: file.name, total: 23, columns: cols, sheets: [], sheet: null, sample: f.columns ? [{ row: 2, record: Object.fromEntries(cols.map((c) => [c, 'x'])) }] : sample };
 };
 apiClient.post = async (path, body) => {
   f.calls.push({ method: 'POST', path, body });
@@ -65,8 +68,15 @@ apiClient.post = async (path, body) => {
 apiClient.getFile = async (path, options) => { f.calls.push({ method: 'DOWNLOAD', path, query: options.query }); return new Blob(['local export']); };
 // Any accidental real API request fails closed in this fixture.
 window.fetch = () => Promise.reject(new Error('Network requests are disabled in the local fixture'));
+// Stand-in for the Dashboard route: shows which data source is active.
+function ActiveSource() {
+  const { workspace } = useWorkspace();
+  return <main><h1>Dashboard</h1><p data-active-source>{workspace.kind}:{workspace.sourceId ?? ''}</p></main>;
+}
 createRoot(document.getElementById('root')).render(
-  <AuthorizationContext.Provider value={{ effectiveRole: 'ADMIN' }}>
-    <BrowserRouter><Routes><Route path="/feed-review" element={<FeedReview />} /><Route path="*" element={<CompanyImports />} /></Routes></BrowserRouter>
+  <AuthorizationContext.Provider value={{ effectiveRole: 'ADMIN', user: { id: 'local-admin' } }}>
+    <WorkspaceProvider client={apiClient}>
+      <BrowserRouter><Routes><Route path="/feed-review" element={<FeedReview />} /><Route path="/" element={<ActiveSource />} /><Route path="*" element={<CompanyImports />} /></Routes></BrowserRouter>
+    </WorkspaceProvider>
   </AuthorizationContext.Provider>,
 );

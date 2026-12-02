@@ -5,23 +5,20 @@ import SummaryCards from '../components/SummaryCards';
 import RecentTransactionsTable from '../components/RecentTransactionsTable';
 import useAuthorization from '../auth/useAuthorization.js';
 import { hasPermission, PERMISSIONS } from '../auth/roles.js';
-import { dashboardService, dashboardCategoryFilter } from '../services/dashboardService.js';
+import { dashboardService } from '../services/dashboardService.js';
 import { transactionsService } from '../services/transactionsService.js';
 import { analyticsService } from '../services/analyticsService.js';
 import { alertsService } from '../services/alertsService.js';
 import { PageHeader } from '../components/ui/Layout.jsx';
 import { EmptyState } from '../components/RequestStateView.jsx';
 import LiveTransactionDialog from '../components/LiveTransactionDialog.jsx';
-import LiveStatusChip from '../components/LiveStatus.jsx';
 import { canRunLiveTransaction } from '../services/liveTransaction.js';
-import { ArrowRightIcon, RefreshIcon, SparkIcon, XIcon } from '../components/icons.jsx';
+import { ArrowRightIcon, RefreshIcon, SparkIcon } from '../components/icons.jsx';
 import useArrivalHighlight from '../hooks/useArrivalHighlight.js';
 import useAuthoritativeResource from '../dashboard/useAuthoritativeResource.js';
+import { amountBandModel, attentionModel, coverageModel, riskTrendModel } from '../dashboard/dashboardModels.js';
 import {
-  amountBandModel, attentionModel, auditActivityModel, categoryInsightModel, coverageModel, riskTrendModel,
-} from '../dashboard/dashboardModels.js';
-import {
-  AmountBands, AttentionPanel, AuditActivity, CategoryInsights, DashboardCard, PeriodControl,
+  AmountBands, AttentionPanel, DashboardCard, PeriodControl,
   RefreshNotice, RiskDistribution, RiskTrend, SectionError, SectionSkeleton, TrendSummary, WorkShortcuts,
 } from '../dashboard/DashboardSections.jsx';
 import SourceIndicator from '../workspace/SourceIndicator.jsx';
@@ -52,20 +49,17 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [liveOpen, setLiveOpen] = useState(false);
   const [period, setPeriod] = useState('30_DAYS');
-  const [category, setCategory] = useState('');
   useEffect(() => {
     if (!location.state?.openLiveTransaction) return;
     if (canRunLiveTransaction(effectiveRole)) setLiveOpen(true);
     navigate(location.pathname, { replace: true, state: null });
   }, [location.state, location.pathname, navigate, effectiveRole]);
-  const { dataRevision = 0, refreshApplicationData, alerts = [], alertsLoading = false, alertsError = null, realtimeState = null } = useApp();
+  const { dataRevision = 0, refreshApplicationData, alerts = [], alertsLoading = false, alertsError = null } = useApp();
 
   // Every section reloads on the shared, coalesced application refresh and
   // keeps its last authoritative data visible while it does.
   const summary = useAuthoritativeResource(({ signal }) => dashboardService.getSummary({ signal }),
     { refreshKey: dataRevision, errorMessage: 'The audit overview could not be loaded.', cacheKey: 'dashboard.summary' });
-  const categories = useAuthoritativeResource(({ signal }) => dashboardService.getCategories({ signal }),
-    { refreshKey: dataRevision, errorMessage: 'Category totals could not be loaded.', cacheKey: 'dashboard.categories' });
   const alertCounts = useAuthoritativeResource(({ signal }) => alertsService.getFilterOptions({ signal }),
     { refreshKey: dataRevision, errorMessage: 'Alert counts could not be loaded.', cacheKey: 'dashboard.alert-counts' });
   const analytics = useAuthoritativeResource(({ signal }) => analyticsService.getOverview(period, { signal }),
@@ -75,8 +69,8 @@ export default function Dashboard() {
   const bands = useAuthoritativeResource(({ signal }) => dashboardService.getAmountBands({ signal }),
     { refreshKey: dataRevision, enabled: analyticsAllowed, errorMessage: 'Risk by transaction size could not be loaded.', cacheKey: 'dashboard.bands' });
   const recent = useAuthoritativeResource(({ signal }) => transactionsService.list({ signal, query: {
-    page: 1, page_size: 6, sort_by: 'newest', ...dashboardCategoryFilter(category),
-  } }), { requestKey: category, refreshKey: dataRevision, errorMessage: 'Recent transactions could not be loaded.', cacheKey: 'dashboard.recent' });
+    page: 1, page_size: 6, sort_by: 'newest',
+  } }), { refreshKey: dataRevision, errorMessage: 'Recent transactions could not be loaded.', cacheKey: 'dashboard.recent' });
 
   const summaryData = summary.data?.summary ?? null;
   const riskCounts = summary.data?.riskCounts ?? null;
@@ -84,17 +78,13 @@ export default function Dashboard() {
   const shownPeriod = analytics.dataKey ?? period;
   const trend = useMemo(() => (analytics.data ? riskTrendModel(analytics.data) : null), [analytics.data]);
   const bandModel = useMemo(() => (bands.data ? amountBandModel(bands.data) : null), [bands.data]);
-  const activity = useMemo(() => (analytics.data ? auditActivityModel(analytics.data) : null), [analytics.data]);
   const coverage = useMemo(() => (analytics.data ? coverageModel(analytics.data.coverage) : null), [analytics.data]);
-  const categoryModel = useMemo(() => (categories.data ? categoryInsightModel(categories.data) : null), [categories.data]);
   const recentAlerts = useMemo(() => [...alerts].sort((a, b) => String(b.timestamp ?? '').localeCompare(String(a.timestamp ?? ''))), [alerts]);
   const arrivedAlerts = useArrivalHighlight(recentAlerts.slice(0, 2).map((alert) => alert.id), { ready: !alertsLoading && !alertsError, scopeKey: 'dashboard-recent-alerts' });
-  const selectedCategory = categoryModel?.items.find((item) => item.key === category) ?? null;
   const analyticsStale = analytics.stale ? ' is-stale' : '';
 
   const header = <PageHeader eyebrow={assigned ? 'Assigned audit overview' : 'Continuous audit overview'} title="Dashboard"
     actions={<>
-      <LiveStatusChip state={realtimeState} />
       <button className="btn btn-secondary" type="button" aria-label="Refresh dashboard" onClick={() => refreshApplicationData?.()}>
         <RefreshIcon width={15} height={15} aria-hidden="true" />Refresh
       </button>
@@ -107,12 +97,12 @@ export default function Dashboard() {
 
   const kpis = summary.data === null && summary.status === 'error'
     ? <div className="dash-card"><SectionError title="Audit overview unavailable" error={summary.error} onRetry={summary.retry} /></div>
-    : <SummaryCards assigned={assigned} summary={summaryData} riskCounts={riskCounts} attention={attention} loading={summary.data === null} coverage={coverage} />;
+    : <SummaryCards assigned={assigned} summary={summaryData} riskCounts={riskCounts} attention={attention} loading={summary.data === null} />;
 
   const distribution = <DashboardCard id="risk-distribution-heading" className="area-dist" title="Risk distribution" refreshing={summary.refreshing}
 >
     <Section resource={summary} title="Risk distribution">
-      {(data) => <RiskDistribution riskCounts={data.riskCounts} riskOverview={data.riskOverview} summary={data.summary} assigned={assigned} showAverage={false} />}
+      {(data) => <RiskDistribution riskCounts={data.riskCounts} riskOverview={data.riskOverview} summary={data.summary} assigned={assigned} coverage={coverage} />}
     </Section>
   </DashboardCard>;
 
@@ -126,25 +116,13 @@ export default function Dashboard() {
         {alertsError && <SectionError title="Recent alerts unavailable" error={alertsError} onRetry={refreshApplicationData} />}</>}
   </DashboardCard>;
 
-  const categoryCard = <DashboardCard id="category-heading" className="area-categories" title="Top categories" refreshing={categories.refreshing}
->
-    <Section resource={categories} title="Category totals" skeleton="rows">
-      {() => <CategoryInsights compact model={categoryModel} selected={category} onSelect={setCategory} assigned={assigned} />}
-    </Section>
-  </DashboardCard>;
-
   const recentCard = <DashboardCard id="recent-transactions-heading" className="area-recent dash-card-flush" refreshing={recent.refreshing}
     title={assigned ? 'Recent assigned transactions' : 'Recent transactions'}
-    actions={<>
-      {selectedCategory && <button type="button" className="filter-chip" onClick={() => setCategory('')} aria-label={`Clear category filter ${selectedCategory.name}`}>
-        {selectedCategory.name}<XIcon width={13} height={13} aria-hidden="true" />
-      </button>}
-      <ViewLink to="/transactions">View transactions</ViewLink>
-    </>}>
+    actions={<ViewLink to="/transactions">View transactions</ViewLink>}>
     <Section resource={recent} title="Recent transactions" skeleton="rows">
       {(data) => data.items.length
         ? <RecentTransactionsTable transactions={data.items} />
-        : <EmptyState compact title={assigned ? 'No recent assigned transactions.' : selectedCategory ? 'No recent transactions in this category.' : 'No recent transactions.'} />}
+        : <EmptyState compact title={assigned ? 'No recent assigned transactions.' : 'No recent transactions.'} />}
     </Section>
   </DashboardCard>;
 
@@ -172,13 +150,6 @@ export default function Dashboard() {
             {() => <><RiskTrend trend={trend} period={shownPeriod} /><TrendSummary trend={trend} /></>}
           </Section>
         </DashboardCard>}
-        {!assigned && activity && (activity.alerts > 0 || activity.closed > 0) && <DashboardCard id="activity-heading" className={`area-activity${analyticsStale}`} title="Audit outcomes"
-          refreshing={analytics.refreshing} actions={hasPermission(effectiveRole, PERMISSIONS.VIEW_REPORTS) ? <ViewLink to="/reports?type=business">Reports</ViewLink> : null}>
-          <Section resource={analytics} title="Audit outcomes" skeleton="rows">
-            {() => <AuditActivity compact activity={activity} period={shownPeriod} />}
-          </Section>
-        </DashboardCard>}
-        {(categoryModel?.mode === 'ranked' || categories.status === 'error' || categories.refreshError) && categoryCard}
         {assigned && <DashboardCard id="work-heading" className="area-work" title="Your work"><WorkShortcuts attention={attention} /></DashboardCard>}
       </div>
     </div>
