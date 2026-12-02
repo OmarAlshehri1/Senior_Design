@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from '../../src/App.jsx';
 import { saveAuthSession, clearAuthSession } from '../../src/auth/authSession.js';
 import { apiClient, realtimeService } from './notificationsApi.js';
+import { workProgressFor } from './workProgressData.js';
 import '../../src/styles/tokens.css';
 import '../../src/styles/base.css';
 import '../../src/styles/components.css';
@@ -61,7 +62,7 @@ apiClient.get = async (path, options) => {
   if (path === '/transactions/filter-options') return { categories: [], risk_levels: ['low', 'medium', 'high'], rule_statuses: [], sorts: ['newest'] };
   if (path === '/transactions') return { items: f.saved, total: f.saved.length, page: 1, page_size: options?.query?.page_size ?? 10 };
   if (path.startsWith('/transactions/')) throw Object.assign(new Error('Transaction not found.'), { status: 404 });
-  if (path === '/dashboard/amount-bands') return { currency: 'USD', excluded_other_currency: 0, bands: [{ lower: 0, upper: 1000, transactions: 30, total_amount: 12000, low: 28, medium: 2, high: 0, unscored: 0 }, { lower: 1000, upper: null, transactions: 12, total_amount: 90000, low: 6, medium: 4, high: 2, unscored: 0 }] };
+  if (path === '/dashboard/work-progress') return workProgressFor(f.identity.role);
   if (path === '/dashboard/summary') return { total_transactions: f.saved.length, transactions_evaluated: f.saved.length, low_risk_transactions: f.saved.length, medium_risk_transactions: 0, high_risk_transactions: 0, active_alerts: f.alerts.length };
   if (path === '/dashboard/categories') return { total_transactions: f.saved.length, items: [] };
   if (path.startsWith('/reviews/') || path === '/cases') return { items: [], total: 0 };

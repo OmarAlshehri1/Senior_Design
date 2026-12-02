@@ -4,7 +4,6 @@ import useApp from '../context/useApp';
 import SummaryCards from '../components/SummaryCards';
 import RecentTransactionsTable from '../components/RecentTransactionsTable';
 import useAuthorization from '../auth/useAuthorization.js';
-import { hasPermission, PERMISSIONS } from '../auth/roles.js';
 import { dashboardService } from '../services/dashboardService.js';
 import { transactionsService } from '../services/transactionsService.js';
 import { analyticsService } from '../services/analyticsService.js';
@@ -16,11 +15,12 @@ import { canRunLiveTransaction } from '../services/liveTransaction.js';
 import { ArrowRightIcon, RefreshIcon, SparkIcon } from '../components/icons.jsx';
 import useArrivalHighlight from '../hooks/useArrivalHighlight.js';
 import useAuthoritativeResource from '../dashboard/useAuthoritativeResource.js';
-import { amountBandModel, attentionModel, coverageModel, riskTrendModel } from '../dashboard/dashboardModels.js';
+import { attentionModel, coverageModel, riskTrendModel } from '../dashboard/dashboardModels.js';
 import {
-  AmountBands, AttentionPanel, DashboardCard, PeriodControl,
+  AttentionPanel, DashboardCard, PeriodControl,
   RefreshNotice, RiskDistribution, RiskTrend, SectionError, SectionSkeleton, TrendSummary, WorkShortcuts,
 } from '../dashboard/DashboardSections.jsx';
+import WorkProgressCard from '../dashboard/WorkProgressCard.jsx';
 import SourceIndicator from '../workspace/SourceIndicator.jsx';
 import '../dashboard/dashboard.css';
 
@@ -64,10 +64,6 @@ export default function Dashboard() {
     { refreshKey: dataRevision, errorMessage: 'Alert counts could not be loaded.', cacheKey: 'dashboard.alert-counts' });
   const analytics = useAuthoritativeResource(({ signal }) => analyticsService.getOverview(period, { signal }),
     { requestKey: period, refreshKey: dataRevision, enabled: analyticsAllowed, errorMessage: 'Risk analytics could not be loaded.', cacheKey: 'dashboard.analytics' });
-  // Organization-wide view of risk by payment size (Admin/Supervisor only).
-  // When the endpoint is not available the card is simply not shown.
-  const bands = useAuthoritativeResource(({ signal }) => dashboardService.getAmountBands({ signal }),
-    { refreshKey: dataRevision, enabled: analyticsAllowed, errorMessage: 'Risk by transaction size could not be loaded.', cacheKey: 'dashboard.bands' });
   const recent = useAuthoritativeResource(({ signal }) => transactionsService.list({ signal, query: {
     page: 1, page_size: 6, sort_by: 'newest',
   } }), { refreshKey: dataRevision, errorMessage: 'Recent transactions could not be loaded.', cacheKey: 'dashboard.recent' });
@@ -77,7 +73,6 @@ export default function Dashboard() {
   const attention = attentionModel({ alertCounts: alertCounts.data, summary: summaryData });
   const shownPeriod = analytics.dataKey ?? period;
   const trend = useMemo(() => (analytics.data ? riskTrendModel(analytics.data) : null), [analytics.data]);
-  const bandModel = useMemo(() => (bands.data ? amountBandModel(bands.data) : null), [bands.data]);
   const coverage = useMemo(() => (analytics.data ? coverageModel(analytics.data.coverage) : null), [analytics.data]);
   const recentAlerts = useMemo(() => [...alerts].sort((a, b) => String(b.timestamp ?? '').localeCompare(String(a.timestamp ?? ''))), [alerts]);
   const arrivedAlerts = useArrivalHighlight(recentAlerts.slice(0, 2).map((alert) => alert.id), { ready: !alertsLoading && !alertsError, scopeKey: 'dashboard-recent-alerts' });
@@ -134,11 +129,7 @@ export default function Dashboard() {
       {kpis}
       <div className={`dash-grid is-compact${assigned ? ' is-assigned' : ''}`}>
         {distribution}
-        {!assigned && bandModel && <DashboardCard id="amount-bands-heading" className="area-bands" title="Risk by transaction size" refreshing={bands.refreshing}
-          actions={hasPermission(effectiveRole, PERMISSIONS.VIEW_AUDIT_RULES) ? <ViewLink to="/audit-rules">Control details</ViewLink> : null}>
-          <AmountBands model={bandModel} />
-          <RefreshNotice error={bands.refreshError} onRetry={bands.retry} />
-        </DashboardCard>}
+        <WorkProgressCard role={effectiveRole} refreshKey={dataRevision} />
         {attentionCard}
         {recentCard}
         {!assigned && analytics.data === null && analytics.status === 'error' && <DashboardCard id="risk-analytics-heading" className="area-analytics-error" title="Risk analytics">

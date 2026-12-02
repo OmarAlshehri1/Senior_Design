@@ -5,9 +5,10 @@ import AppContext from '../context/contextStore';
 import { apiClient } from '../services/apiClient.js';
 import useAuthoritativeResource from '../dashboard/useAuthoritativeResource.js';
 import {
-  AmountBands, DashboardCard, DashboardEmpty, RefreshNotice, RiskDistribution, SectionError, SectionSkeleton,
+  DashboardCard, DashboardEmpty, RefreshNotice, RiskDistribution, SectionError, SectionSkeleton,
 } from '../dashboard/DashboardSections.jsx';
-import { amountBandModel, coverageModel, formatCount } from '../dashboard/dashboardModels.js';
+import { coverageModel, formatCount } from '../dashboard/dashboardModels.js';
+import WorkProgressCard from '../dashboard/WorkProgressCard.jsx';
 import SummaryCards from '../components/SummaryCards.jsx';
 import { PageHeader } from '../components/ui/Layout.jsx';
 import { TransactionsTableView } from '../components/TransactionsTable.jsx';
@@ -45,7 +46,7 @@ async function loadRecords(sourceId, signal) {
 }
 
 // Same structure as the connected Dashboard: KPIs, the combined Risk
-// distribution card, risk by transaction size, needs attention and recent
+// distribution card, the role-aware progress card, needs attention and recent
 // transactions. Values come from the uploaded file's authoritative results.
 export default function UploadedDashboard({ sourceId }) {
   const { effectiveRole } = useAuthorization();
@@ -61,7 +62,6 @@ export default function UploadedDashboard({ sourceId }) {
 
   const model = useMemo(() => (summary.data ? uploadedSummaryModel(summary.data) : null), [summary.data]);
   const detail = useMemo(() => (records.data?.rows ? uploadedRiskModel(records.data.rows) : null), [records.data]);
-  const bands = useMemo(() => (manager && detail?.bands ? amountBandModel(detail.bands) : null), [manager, detail]);
   const recent = useMemo(() => adaptFeedPage({ items: (records.data?.rows ?? []).slice(0, 6) }).items, [records.data]);
   const reviewItems = useMemo(() => (Array.isArray(review.data?.items) ? review.data.items.map(adaptFeedTransaction).filter(Boolean) : []), [review.data]);
   const reviewTotal = Number.isSafeInteger(review.data?.total) ? review.data.total : null;
@@ -128,9 +128,7 @@ export default function UploadedDashboard({ sourceId }) {
     <RefreshNotice error={summary.refreshError || records.refreshError} onRetry={refresh} />
     <div className={`dash-grid is-compact${manager ? '' : ' is-assigned'}`}>
       {distribution}
-      {bands && <DashboardCard id="amount-bands-heading" className="area-bands" title="Risk by transaction size" refreshing={records.refreshing}>
-        <AmountBands model={bands} />
-      </DashboardCard>}
+      <WorkProgressCard role={effectiveRole} refreshKey={dataRevision} />
       {attention}
       {recentCard}
     </div>

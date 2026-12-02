@@ -107,32 +107,119 @@ export function RiskDistribution({ riskCounts, riskOverview, summary, assigned, 
   </div>;
 }
 
-// Risk by transaction size: one horizontal bar per amount band, sized by count
-// and split into Low / Medium / High from the saved risk levels.
-export function AmountBands({ model }) {
-  if (!model || model.total === 0) return <DashboardEmpty title="No evaluated amounts yet." />;
-  const levels = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
-  return <div className="amount-bands">
-    <p className="amount-bands-lead">{model.top
-      ? <><strong>{formatPercent(model.topShare)}</strong> of medium and high-risk payments are <b>{model.top.label}</b></>
-      : <><strong>{formatCount(model.total)}</strong> payments, none medium or high risk</>}</p>
-    <ol className="amount-band-list">{model.items.map((item) => {
-      const parts = levels.map(([key]) => [key, item[key]]).filter(([, value]) => value > 0);
-      return <li key={item.key}>
-        <span className="amount-band-label">{item.label}</span>
-        <span className="amount-band-track" role="img"
-          aria-label={`${item.label}: ${formatCount(item.transactions)} payments; ${levels.map(([key, name]) => `${name} ${formatCount(item[key])}`).join(', ')}${item.unscored ? `, not scored ${formatCount(item.unscored)}` : ''}`}>
-          <span className="amount-band-bar" style={{ width: `${model.max ? Math.max(item.transactions ? 2 : 0, (item.transactions / model.max) * 100) : 0}%` }}>
-            {parts.map(([key, value]) => <span key={key} className={`is-${key}`} style={{ flexGrow: value }} />)}
-            {item.unscored > 0 && <span className="is-unscored" style={{ flexGrow: item.unscored }} />}
-          </span>
-        </span>
-        <span className="amount-band-count">{formatCount(item.transactions)}<small>{item.medium + item.high > 0 ? `${formatCount(item.medium + item.high)} elevated` : item.amountLabel}</small></span>
-      </li>;
-    })}</ol>
-    <ul className="amount-band-legend" aria-hidden="true">{levels.map(([key, name]) => <li key={key} className={`is-${key}`}><span />{name}</li>)}</ul>
-    {model.excluded > 0 && <p className="dash-note">{formatCount(model.excluded)} {model.excluded === 1 ? 'payment' : 'payments'} in other currencies not shown; currencies are never combined.</p>}
+// Audit work progress. Every value is the backend's role-scoped count; the
+// component only lays it out. Alert reviews and cases are labelled separately.
+const CASE_PARTS = Object.freeze([
+  ['open', 'Open'], ['investigating', 'Investigating'], ['escalated', 'Escalated'],
+  ['resolved', 'Resolved'], ['resolutionRequested', 'Resolution requested'], ['closed', 'Closed'],
+]);
+const ALWAYS_SHOWN = new Set(['open', 'investigating', 'resolutionRequested', 'closed']);
+const plural = (value, one, many) => `${formatCount(value)} ${value === 1 ? one : many}`;
+
+function ProgressStats({ items }) {
+  return <dl className="progress-stats">{items.map((item) => <div key={item.key} className={`progress-stat is-${item.key}${item.alert ? ' is-alerting' : ''}`}>
+    <dt>{item.swatch && <i aria-hidden="true" />}{item.label}</dt>
+    <dd>{formatCount(item.value)}<small>{item.hint}</small></dd>
+  </div>)}</dl>;
+}
+
+function CaseStrip({ cases, label, grouped = false }) {
+  const inProgress = cases.investigating + cases.escalated + cases.resolved + cases.resolutionRequested;
+  const parts = grouped
+    ? [['open', 'Open', cases.open], ['progress', 'In progress', inProgress], ['closed', 'Closed', cases.closed]]
+    : CASE_PARTS.filter(([key]) => ALWAYS_SHOWN.has(key) || cases[key] > 0).map(([key, name]) => [key, name, cases[key]]);
+  return <div className="progress-cases">
+    <span className="progress-cases-label">{label}</span>
+    {cases.total === 0 ? <span className="progress-cases-none">None</span>
+      : <ul aria-label={`${label}: ${parts.map(([, name, value]) => `${name} ${formatCount(value)}`).join(', ')}`}>
+        {parts.map(([key, name, value]) => <li key={key} className={`is-${key}${value ? '' : ' is-zero'}`}>{name} <b>{formatCount(value)}</b></li>)}
+      </ul>}
   </div>;
+}
+
+function OrganizationProgress({ data }) {
+  const { alerts, cases } = data;
+  const segments = [['needs', 'Needs review', alerts.unassigned], ['review', 'In review', alerts.inReview], ['done', 'Reviewed', alerts.reviewed]];
+  const total = segments.reduce((sum, [, , value]) => sum + value, 0);
+  return <>
+    <ProgressStats items={[
+      { key: 'needs', label: 'Needs review', value: alerts.unassigned, hint: 'unassigned alerts', swatch: true },
+      { key: 'review', label: 'In review', value: alerts.inReview, hint: 'assigned alerts', swatch: true },
+      { key: 'done', label: 'Reviewed', value: alerts.reviewed, hint: 'alerts', swatch: true },
+      { key: 'overdue', label: 'Overdue', value: cases.overdue, hint: 'cases', alert: cases.overdue > 0 },
+    ]} />
+    <div className="progress-pipeline">
+      <span className="progress-stack" role="img" aria-label={`Alert reviews: ${segments.map(([, name, value]) => `${name} ${formatCount(value)}`).join('; ')}`}>
+        {total > 0 && segments.map(([key, , value]) => value ? <span key={key} className={`is-${key}`} style={{ flexGrow: value }} /> : null)}
+      </span>
+      <span className="progress-pipeline-caption"><span>Alert reviews</span><b>{formatCount(alerts.reviewed)} of {formatCount(total)} reviewed</b></span>
+    </div>
+    <CaseStrip cases={cases} label="Cases" grouped />
+  </>;
+}
+
+const MEMBER_ROWS = 5;
+function TeamProgress({ data }) {
+  const { alerts, cases } = data;
+  const active = data.members.filter((member) => member.assigned > 0 || member.openCases > 0 || member.closedCases > 0);
+  const shown = active.slice(0, MEMBER_ROWS);
+  const max = Math.max(1, ...shown.map((member) => member.assigned));
+  return <>
+    <ProgressStats items={[
+      { key: 'assigned', label: 'Assigned', value: alerts.assigned, hint: 'alerts' },
+      { key: 'done', label: 'Reviewed', value: alerts.reviewed, hint: 'alerts' },
+      { key: 'review', label: 'Remaining', value: alerts.inReview, hint: 'alerts' },
+      { key: 'overdue', label: 'Overdue', value: cases.overdue, hint: 'cases', alert: cases.overdue > 0 },
+    ]} />
+    {shown.length === 0 ? <DashboardEmpty title="No assigned work in your team yet." />
+      : <ol className="progress-members" aria-label="Alert reviews by team member">{shown.map((member) => {
+        const status = member.assigned === 0 ? 'No alerts' : member.remaining === 0 ? 'Done' : `${formatCount(member.remaining)} left`;
+        return <li key={member.id} className={member.overdueCases ? 'has-overdue' : undefined}>
+          <span className="progress-member-name" title={member.name}>{member.name}</span>
+          <span className="progress-member-track" role="img"
+            aria-label={`${member.name}: ${formatCount(member.reviewed)} of ${formatCount(member.assigned)} alerts reviewed, ${formatCount(member.remaining)} remaining${member.overdueCases ? `, ${plural(member.overdueCases, 'overdue case', 'overdue cases')}` : ''}`}>
+            <span className="progress-member-bar" style={{ width: `${(member.assigned / max) * 100}%` }}>
+              {member.reviewed > 0 && <span className="is-done" style={{ flexGrow: member.reviewed }} />}
+              {member.remaining > 0 && <span className="is-review" style={{ flexGrow: member.remaining }} />}
+            </span>
+          </span>
+          <span className={`progress-member-count${member.assigned > 0 && member.remaining === 0 ? ' is-complete' : ''}`}>
+            {member.assigned > 0 && <small>{formatCount(member.reviewed)}/{formatCount(member.assigned)}</small>}{status}
+          </span>
+          {member.overdueCases > 0 && <span className="progress-member-flag">{formatCount(member.overdueCases)} overdue</span>}
+        </li>;
+      })}</ol>}
+    {active.length > shown.length && <p className="dash-note">+{formatCount(active.length - shown.length)} more on Team</p>}
+    <CaseStrip cases={cases} label="Team cases" />
+  </>;
+}
+
+function OwnProgress({ data }) {
+  const { alerts, cases } = data;
+  const percent = alerts.assigned ? Math.round((alerts.reviewed / alerts.assigned) * 100) : 0;
+  return <>
+    <ProgressStats items={[
+      { key: 'assigned', label: 'Assigned', value: alerts.assigned, hint: 'alerts' },
+      { key: 'done', label: 'Reviewed', value: alerts.reviewed, hint: 'alerts' },
+      { key: 'review', label: 'Remaining', value: alerts.inReview, hint: 'alerts' },
+      { key: 'overdue', label: 'Overdue', value: cases.overdue, hint: 'cases', alert: cases.overdue > 0 },
+    ]} />
+    {alerts.assigned === 0 ? <DashboardEmpty title="No alerts assigned to you." />
+      : <div className="progress-own">
+        <span className="progress-own-label">Reviewed</span>
+        <span className="progress-own-track" role="progressbar" aria-label="Assigned alerts reviewed" aria-valuemin={0}
+          aria-valuemax={alerts.assigned} aria-valuenow={alerts.reviewed} aria-valuetext={`${formatCount(alerts.reviewed)} of ${formatCount(alerts.assigned)}`}>
+          <span style={{ width: `${percent}%` }} />
+        </span>
+        <span className="progress-own-count">{formatCount(alerts.reviewed)} / {formatCount(alerts.assigned)}</span>
+      </div>}
+    <CaseStrip cases={cases} label="My cases" />
+  </>;
+}
+
+export function WorkProgress({ data }) {
+  const View = data.scope === 'ORGANIZATION' ? OrganizationProgress : data.scope === 'TEAM' ? TeamProgress : OwnProgress;
+  return <div className={`work-progress is-${data.scope.toLowerCase()}`}><View data={data} /></div>;
 }
 
 export function PeriodControl({ value, onChange, disabled }) {

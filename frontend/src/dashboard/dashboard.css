@@ -452,65 +452,103 @@
 .kpi-coverage-counts .is-partial i { background: var(--color-medium-chart); }
 .kpi-coverage-counts b { color: var(--color-text); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* Risk by transaction size. */
-.amount-bands { display: grid; gap: 14px; }
-.amount-bands-lead { margin: 0; color: var(--color-text-secondary); font: var(--text-body); }
-.amount-bands-lead strong { color: var(--color-text); font: 650 1.375rem/1 var(--font-sans); font-variant-numeric: tabular-nums; margin-right: 4px; }
-.amount-bands-lead b { color: var(--color-text); font-weight: 600; }
-.amount-band-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.amount-band-list li { display: grid; grid-template-columns: 92px minmax(0, 1fr) 96px; align-items: center; gap: 12px; }
-.amount-band-label { color: var(--color-text-secondary); font: var(--text-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.amount-band-track { display: block; height: 14px; border-radius: 4px; background: var(--color-surface-sunken); overflow: hidden; }
-.amount-band-bar { display: flex; height: 100%; gap: 1px; border-radius: 4px; overflow: hidden; transform-origin: left; animation: dash-grow 700ms cubic-bezier(0.2, 0, 0, 1); }
-.amount-band-bar > span { min-width: 2px; }
-.amount-band-bar .is-low, .amount-band-legend .is-low span { background: var(--color-low-chart); }
-.amount-band-bar .is-medium, .amount-band-legend .is-medium span { background: var(--color-medium-chart); }
-.amount-band-bar .is-high, .amount-band-legend .is-high span { background: var(--color-high-chart); }
-.amount-band-bar .is-unscored { background: var(--color-border-strong); }
-.amount-band-count { display: grid; justify-items: end; color: var(--color-text); font: 600 0.875rem/1.2 var(--font-sans); font-variant-numeric: tabular-nums; }
-.amount-band-count small { color: var(--color-text-muted); font: var(--text-caption); font-weight: 400; white-space: nowrap; }
-.amount-band-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; color: var(--color-text-secondary); font: var(--text-caption); }
-.amount-band-legend li { display: inline-flex; align-items: center; gap: 6px; }
-.amount-band-legend span { width: 10px; height: 10px; border-radius: 3px; }
+/* Audit progress (role-aware): compact counts, one visual, case status strip. */
+.area-progress .dash-card-body { display: flex; flex-direction: column; }
+.work-progress { flex: 1; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.work-progress > .progress-cases { margin-top: auto; }
+.work-progress.is-organization .progress-stat { padding: 12px 14px; }
+.work-progress.is-organization .progress-stat dd { font-size: 1.75rem; }
+.progress-pipeline { display: grid; gap: 8px; }
+.work-progress.is-organization .progress-stack { height: 16px; }
+.progress-pipeline-caption { display: flex; justify-content: space-between; gap: 12px; color: var(--color-text-secondary); font: var(--text-caption); }
+.progress-pipeline-caption b { color: var(--color-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.progress-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.progress-stat { display: grid; gap: 4px; min-width: 0; padding: 10px 12px; border-radius: 8px; background: var(--color-surface-subtle); }
+.progress-stat dt { display: flex; align-items: center; gap: 6px; color: var(--color-text-secondary); font: var(--text-caption); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.progress-stat dt i { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--color-border-strong); }
+.progress-stat dd { display: grid; gap: 2px; margin: 0; color: var(--color-text); font: 650 1.375rem/1.1 var(--font-sans); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.progress-stat dd small { color: var(--color-text-muted); font: var(--text-caption); font-size: 11px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.progress-stat.is-needs dt i, .progress-stack .is-needs { background: var(--color-medium-chart); }
+.progress-stat.is-review dt i, .progress-stack .is-review { background: var(--color-primary); }
+.progress-stat.is-done dt i, .progress-stack .is-done { background: var(--color-low-chart); }
+.progress-stat.is-alerting { background: var(--color-high-soft); }
+.progress-stat.is-alerting dd { color: var(--color-high); }
+@container (max-width: 460px) {
+  .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .progress-stat { padding: 8px 10px; }
+  .progress-stat dd { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 6px; font-size: 1.25rem; }
+  .progress-members li { grid-template-columns: minmax(0, 1fr) minmax(56px, 32%) 5.25rem; gap: 4px 8px; }
+}
+.progress-stack { display: flex; gap: 2px; height: 12px; overflow: hidden; border-radius: var(--radius-pill); background: var(--color-surface-sunken); }
+.progress-stack > span { min-width: 3px; transform-origin: left; animation: dash-grow 700ms cubic-bezier(0.2, 0, 0, 1); }
+.progress-members { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.progress-members li { display: grid; grid-template-columns: minmax(84px, 9rem) minmax(0, 1fr) 6.5rem; align-items: center; gap: 4px 12px; min-height: 22px; }
+.progress-member-name { overflow: hidden; color: var(--color-text); font: 500 0.8125rem/1.3 var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.progress-member-track { display: block; height: 10px; border-radius: 4px; background: var(--color-surface-sunken); overflow: hidden; }
+.progress-member-bar { display: flex; height: 100%; gap: 1px; border-radius: 4px; overflow: hidden; transform-origin: left; animation: dash-grow 700ms cubic-bezier(0.2, 0, 0, 1); }
+.progress-member-bar > span { min-width: 2px; }
+.progress-member-bar .is-done { background: var(--color-low-chart); }
+.progress-member-bar .is-review { background: var(--color-primary); opacity: 0.75; }
+.progress-member-count { display: flex; justify-content: flex-end; align-items: baseline; gap: 8px; color: var(--color-text); font: 600 0.8125rem/1.2 var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.progress-member-count small { color: var(--color-text-muted); font: var(--text-caption); font-size: 11px; font-weight: 400; }
+.progress-member-count.is-complete { color: var(--color-low); }
+.progress-member-flag { grid-column: 2 / -1; justify-self: start; padding: 1px 6px; border-radius: 4px; background: var(--color-high-soft); color: var(--color-high); font: var(--text-caption); font-size: 11px; font-weight: 600; }
+.progress-own { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.progress-own-label { color: var(--color-text-secondary); font: var(--text-meta); }
+.progress-own-track { display: block; height: 12px; border-radius: var(--radius-pill); background: var(--color-surface-sunken); overflow: hidden; }
+.progress-own-track > span { display: block; height: 100%; border-radius: inherit; background: var(--color-low-chart); transform-origin: left; animation: dash-grow 700ms cubic-bezier(0.2, 0, 0, 1); }
+.progress-own-count { color: var(--color-text); font: 650 0.9375rem/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.progress-cases { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 12px; border-top: 1px solid var(--color-border-subtle); }
+.progress-cases-label { color: var(--color-text-secondary); font: var(--text-caption); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.progress-cases-none { color: var(--color-text-muted); font: var(--text-caption); }
+.progress-cases ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.progress-cases li { padding: 3px 8px; border: 1px solid var(--color-border-subtle); border-radius: 6px; color: var(--color-text-secondary); font: var(--text-caption); white-space: nowrap; }
+.progress-cases li b { margin-left: 2px; color: var(--color-text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.progress-cases li.is-zero { opacity: 0.6; }
+.progress-cases li.is-escalated:not(.is-zero) { border-color: var(--color-high-border); background: var(--color-high-soft); }
+.progress-cases li.is-escalated:not(.is-zero) b { color: var(--color-high); }
 
 .dashboard-compact .dash-grid { grid-auto-flow: row dense; }
 @media (min-width: 768px) {
   .dashboard-compact .dash-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .dashboard-compact .dash-grid > * { grid-column: span 6; }
-  .dashboard-compact .dash-grid > .area-bands, .dashboard-compact .dash-grid > .area-recent, .dashboard-compact .dash-grid > .area-trend,
+  .dashboard-compact .dash-grid > .area-progress, .dashboard-compact .dash-grid > .area-recent, .dashboard-compact .dash-grid > .area-trend,
   .dashboard-compact .dash-grid > .area-analytics-error { grid-column: 1 / -1; }
   .dashboard-compact .dash-grid > .dash-card:nth-last-child(2):nth-child(odd) { grid-column: span 6; }
   .dashboard-compact .dash-grid:not(:has(.area-categories)) > .area-activity:last-child { grid-column: 1 / -1; }
+  .dashboard-compact .dash-grid.is-assigned > .area-progress { grid-column: span 6; }
 }
 @media (min-width: 1200px) {
   .dashboard-compact .dash-grid > .area-dist { grid-column: span 4; }
-  .dashboard-compact .dash-grid > .area-bands { grid-column: span 8; }
+  .dashboard-compact .dash-grid > .area-progress { grid-column: span 8; }
   .dashboard-compact .dash-grid > .area-attention { grid-column: span 4; }
   .dashboard-compact .dash-grid > .area-recent { grid-column: span 8; }
   .dashboard-compact .dash-grid > .area-trend { grid-column: span 8; }
   .dashboard-compact .dash-grid > .area-activity, .dashboard-compact .dash-grid > .area-categories { grid-column: span 4; }
-  /* Without the band chart, distribution and attention share the first row. */
-  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .area-dist,
-  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .area-attention { grid-column: span 6; }
-  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .area-recent { grid-column: 1 / -1; }
+  /* Without the progress card, distribution and attention share the first row. */
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-progress)) > .area-dist,
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-progress)) > .area-attention { grid-column: span 6; }
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-progress)) > .area-recent { grid-column: 1 / -1; }
   .dashboard-compact .dash-grid:not(:has(.area-trend)):not(:has(.area-categories)) > .area-activity { grid-column: 1 / -1; }
   .dashboard-compact .dash-grid:not(:has(.area-trend)):has(.area-categories) > .area-activity,
   .dashboard-compact .dash-grid:not(:has(.area-trend)):has(.area-categories) > .area-categories { grid-column: span 6; }
   .dashboard-compact .dash-grid:has(.area-trend):not(:has(.area-activity)):not(:has(.area-categories)) > .area-trend { grid-column: 1 / -1; }
-  /* Auditor: distribution, attention and shortcuts on one row, recent below. */
+  /* Auditor: distribution, My progress and attention on one row; recent and shortcuts below. */
   .dashboard-compact .dash-grid.is-assigned > .area-dist, .dashboard-compact .dash-grid.is-assigned > .area-attention,
-  .dashboard-compact .dash-grid.is-assigned > .area-work { grid-column: span 4; }
+  .dashboard-compact .dash-grid.is-assigned > .area-progress, .dashboard-compact .dash-grid.is-assigned > .area-work { grid-column: span 4; }
   .dashboard-compact .dash-grid.is-assigned > .area-recent { grid-column: 1 / -1; }
-  .dashboard-compact .dash-grid.is-assigned:not(:has(.area-work)) > .area-dist,
-  .dashboard-compact .dash-grid.is-assigned:not(:has(.area-work)) > .area-attention { grid-column: span 6; }
+  .dashboard-compact .dash-grid.is-assigned:has(.area-work) > .area-recent { grid-column: span 8; }
+  .dashboard-compact .dash-grid.is-assigned:not(:has(.area-work)):not(:has(.area-progress)) > .area-dist,
+  .dashboard-compact .dash-grid.is-assigned:not(:has(.area-work)):not(:has(.area-progress)) > .area-attention { grid-column: span 6; }
 }
 @media (max-width: 1100px) { .kpi-secondary.has-coverage { grid-template-columns: repeat(3, minmax(0, 1fr)); } .kpi-secondary.has-coverage > .kpi-coverage { grid-column: 1 / -1; } }
 @media (max-width: 767px) {
   .kpi-secondary, .kpi-secondary.has-coverage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi-secondary > .kpi-mini:nth-child(3):not(.kpi-coverage) { grid-column: 1 / -1; }
-  .amount-band-list li { grid-template-columns: 76px minmax(0, 1fr) 72px; gap: 8px; }
+  .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .progress-members li { grid-template-columns: minmax(0, 1fr) minmax(64px, 30%) 5.5rem; gap: 4px 8px; }
 }
-@media (prefers-reduced-motion: reduce) { .amount-band-bar, .kpi-mini .kpi-meter > span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .progress-stack > span, .progress-member-bar, .progress-own-track > span, .kpi-mini .kpi-meter > span { animation: none; } }
 /* Layout fixes from browser QA. */
 .kpi-secondary .kpi-mini-value { color: var(--color-text); font: 650 1.25rem/1.1 var(--font-sans); font-variant-numeric: tabular-nums; }
 .kpi-secondary .kpi-mini-value small { color: var(--color-text-muted); font: var(--text-caption); font-weight: 500; }
@@ -543,20 +581,25 @@
 @container (max-width: 400px) { .dist-metrics { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1440px) and (min-width: 1200px) { .dashboard-compact .area-dist .dist-metrics { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) { .dist-metrics { grid-template-columns: minmax(0, 1fr); } }
-/* Final layout (≥1200px): Distribution | Risk by size, then Needs attention |
+/* Final layout (≥1200px): Distribution | Progress, then Needs attention |
    Recent transactions, then Risk trend full width. Stronger than the generic
    "odd last pair" rule so no card is left alone beside an empty column. */
 @media (min-width: 1200px) {
-  .dashboard-compact .dash-grid:not(.is-assigned):has(.area-bands) > .dash-card.area-attention:nth-child(n) { grid-column: span 4; }
-  .dashboard-compact .dash-grid:not(.is-assigned):has(.area-bands) > .dash-card.area-recent:nth-child(n) { grid-column: span 8; }
-  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .dash-card.area-dist:nth-child(n),
-  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .dash-card.area-attention:nth-child(n) { grid-column: span 6; }
-  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-bands)) > .dash-card.area-recent:nth-child(n),
+  .dashboard-compact .dash-grid:not(.is-assigned):has(.area-progress) > .dash-card.area-attention:nth-child(n) { grid-column: span 4; }
+  .dashboard-compact .dash-grid:not(.is-assigned):has(.area-progress) > .dash-card.area-recent:nth-child(n) { grid-column: span 8; }
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-progress)) > .dash-card.area-dist:nth-child(n),
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-progress)) > .dash-card.area-attention:nth-child(n) { grid-column: span 6; }
+  .dashboard-compact .dash-grid:not(.is-assigned):not(:has(.area-progress)) > .dash-card.area-recent:nth-child(n),
   .dashboard-compact .dash-grid > .dash-card.area-trend:nth-child(n), .dashboard-compact .dash-grid > .dash-card.area-analytics-error:nth-child(n) { grid-column: 1 / -1; }
 }
 @media (min-width: 768px) and (max-width: 1199px) {
   .dashboard-compact .dash-grid:not(.is-assigned) > .dash-card.area-dist:nth-child(n), .dashboard-compact .dash-grid:not(.is-assigned) > .dash-card.area-attention:nth-child(n) { grid-column: span 6; }
-  .dashboard-compact .dash-grid:not(.is-assigned) > .dash-card.area-bands:nth-child(n), .dashboard-compact .dash-grid:not(.is-assigned) > .dash-card.area-recent:nth-child(n) { grid-column: 1 / -1; }
+  .dashboard-compact .dash-grid:not(.is-assigned) > .dash-card.area-progress:nth-child(n), .dashboard-compact .dash-grid:not(.is-assigned) > .dash-card.area-recent:nth-child(n) { grid-column: 1 / -1; }
+  /* Auditor: Distribution | My progress, then Needs attention | Your work, then Recent. */
+  .dashboard-compact .dash-grid.is-assigned > .dash-card.area-dist:nth-child(n), .dashboard-compact .dash-grid.is-assigned > .dash-card.area-progress:nth-child(n),
+  .dashboard-compact .dash-grid.is-assigned > .dash-card.area-attention:nth-child(n), .dashboard-compact .dash-grid.is-assigned > .dash-card.area-work:nth-child(n) { grid-column: span 6; }
+  .dashboard-compact .dash-grid.is-assigned:not(:has(.area-work)) > .dash-card.area-attention:nth-child(n),
+  .dashboard-compact .dash-grid.is-assigned > .dash-card.area-recent:nth-child(n) { grid-column: 1 / -1; }
 }
 /* Recent transactions in the 8-column slot: keep the date fully visible. */
 @media (min-width: 768px) {

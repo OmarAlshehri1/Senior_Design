@@ -80,3 +80,38 @@ def test_amount_band_repository_rejects_malformed_results(monkeypatch):
     monkeypatch.setattr(identity, "rpc", lambda name, **payload: seen.append((name, payload)) or {"bands": []})
     assert analytics.get_dashboard_amount_bands(actor_id="x") == {"bands": []}
     assert seen == [("get_dashboard_amount_bands", {"p_actor": "x"})]
+
+
+def test_work_progress_binds_the_authenticated_actor_for_every_role(monkeypatch):
+    actor_id = "00000000-0000-0000-0000-000000000113"
+    calls = []
+    progress = {"scope": "OWN", "team": None, "alerts": {"unassigned": None, "in_review": 4, "reviewed": 3, "assigned": 7},
+                "cases": {"total": 1, "open": 1, "investigating": 0, "escalated": 0, "resolved": 0,
+                          "resolution_requested": 0, "closed": 0, "overdue": 0}, "members": []}
+    monkeypatch.setattr("app.api.analytics.analytics.get_dashboard_work_progress", lambda **values: calls.append(values) or progress)
+    try:
+        app.dependency_overrides.clear()
+        with TestClient(app) as client:
+            assert client.get("/api/v1/dashboard/work-progress").status_code == 401
+        for role in ("AUDITOR", "SUPERVISOR", "ADMIN"):
+            app.dependency_overrides[get_current_user] = lambda role=role: {"id": actor_id, "role": role, "account_status": "ACTIVE"}
+            with TestClient(app) as client:
+                # No query parameter can widen the scope: the actor id is the only input.
+                assert client.get(f"/api/v1/dashboard/work-progress?team_id=x&actor={actor_id[:-1]}9").json() == progress
+        assert calls == [{"actor_id": actor_id}] * 3
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_work_progress_repository_rejects_malformed_results(monkeypatch):
+    import pytest
+    from app.repositories import analytics, identity
+    for bad in (None, [], {"alerts": {}, "cases": {}}, {"alerts": {}, "cases": None, "members": []}):
+        monkeypatch.setattr(identity, "rpc", lambda name, bad=bad, **payload: bad)
+        with pytest.raises(identity.IdentityError):
+            analytics.get_dashboard_work_progress(actor_id="x")
+    seen = []
+    good = {"alerts": {}, "cases": {}, "members": []}
+    monkeypatch.setattr(identity, "rpc", lambda name, **payload: seen.append((name, payload)) or good)
+    assert analytics.get_dashboard_work_progress(actor_id="x") == good
+    assert seen == [("get_dashboard_work_progress", {"p_actor": "x"})]

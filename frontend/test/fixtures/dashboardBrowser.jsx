@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from '../../src/App.jsx';
 import { saveAuthSession } from '../../src/auth/authSession.js';
 import { apiClient, realtimeService } from './notificationsApi.js';
+import { workProgressFor } from './workProgressData.js';
 import '../../src/styles/tokens.css';
 import '../../src/styles/base.css';
 import '../../src/styles/components.css';
@@ -74,11 +75,7 @@ apiClient.get = async (path, options) => {
   }
   if (path === '/dashboard/categories') return categories();
   if (path === '/system/dataset') return { enabled: true, currency: 'USD', model_version: 'payments-primary-no-calendar-1.0.0', model_status: 'READY' };
-  if (path === '/dashboard/amount-bands') {
-    if (role === 'AUDITOR') throw Object.assign(new Error('Forbidden'), { status: 403 });
-    const rows = f.empty ? [[0, 1000, 0, 0, 0], [1000, null, 0, 0, 0]] : [[0, 1000, 4100, 30, 0], [1000, 5000, 3600, 60, 2], [5000, 10000, 1900, 110, 30], [10000, 50000, 1700, 540, 160], [50000, 100000, 520, 330, 140], [100000, null, 190, 804, 200]];
-    return { currency: 'USD', excluded_other_currency: f.empty ? 0 : 2, bands: rows.map(([lower, upper, low, medium, high]) => ({ lower, upper, transactions: low + medium + high, total_amount: (lower + (upper ?? lower * 2)) / 2 * (low + medium + high), low, medium, high, unscored: 0 })) };
-  }
+  if (path === '/dashboard/work-progress') return workProgressFor(role, params.get('progress'));
   if (path === '/analytics') {
     if (role === 'AUDITOR') throw Object.assign(new Error('Forbidden'), { status: 403 });
     return analytics(options?.query?.period ?? '30_DAYS');

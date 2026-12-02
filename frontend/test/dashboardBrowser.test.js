@@ -37,7 +37,7 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await pause(300);
     assert.equal(await calls('/analytics'), 1, 'no duplicate analytics request');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h => h.textContent)"),
-      ['Risk distribution', 'Risk by transaction size', 'Needs attention', 'Recent transactions', 'Risk trend']);
+      ['Risk distribution', 'Audit progress', 'Needs attention', 'Recent transactions', 'Risk trend']);
     // No Audit outcomes / Top categories cards, no standalone secondary metric cards, no Dashboard live pill.
     assert.equal(await evaluate("document.querySelectorAll('.kpi-secondary, .kpi-mini, .area-activity, .area-categories, .page-header .live-status-chip').length"), 0);
     assert.doesNotMatch(await text(), /Audit outcomes|Top categories|Live updates|have no category/);
@@ -61,11 +61,17 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
     await waitFor("document.querySelector('.chart-tooltip')");
 
-    // Risk by size, coverage and attention come from returned values.
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.amount-band-label')].map(n => n.textContent)"),
-      ['Under $1K', '$1K–5K', '$5K–10K', '$10K–50K', '$50K–100K', '$100K+']);
-    assert.match(await evaluate("document.querySelector('.amount-bands-lead').innerText"), /\$100K\+/);
-    assert.match(await evaluate("document.querySelector('.amount-bands').innerText"), /2 payments in other currencies not shown/);
+    // Audit progress (organization), coverage and attention come from returned values.
+    const stats = "[...document.querySelectorAll('.area-progress .progress-stat')].map(n => n.querySelector('dt').textContent + '=' + n.querySelector('dd').firstChild.textContent)";
+    assert.deepEqual(await evaluate(stats), ['Needs review=3,544', 'In review=63', 'Reviewed=1', 'Overdue=0']);
+    assert.match(await evaluate("document.querySelector('.area-progress').innerText"), /unassigned alerts[\s\S]*assigned alerts[\s\S]*cases/);
+    assert.match(await evaluate("document.querySelector('.area-progress .progress-cases').innerText"), /Cases[\s\S]*Open\s*2[\s\S]*In progress\s*5[\s\S]*Closed\s*2/i);
+    assert.match(await evaluate("document.querySelector('.area-progress .progress-stack').getAttribute('aria-label')"), /Needs review 3,544; In review 63; Reviewed 1/);
+    assert.equal(await evaluate("document.querySelectorAll('.area-progress .progress-stack > span').length"), 3);
+    assert.equal(await evaluate("document.querySelector('.progress-pipeline-caption').textContent"), 'Alert reviews1 of 3,608 reviewed');
+    assert.equal(await evaluate("document.querySelector('.area-progress .text-link').getAttribute('href')"), '/cases');
+    assert.equal(await evaluate("document.querySelectorAll('.area-progress p:not(.dash-refresh-notice)').length"), 0, 'no explanatory paragraphs');
+    assert.doesNotMatch(await text(), /Risk by transaction size|currencies are never combined|elevated/);
     assert.match(await evaluate("document.querySelector('.area-dist .dist-coverage').innerText"), /None\s*234/);
     assert.match(await evaluate("document.querySelector('.attention').innerText"), /46[\s\S]*High risk\s*18[\s\S]*Medium risk\s*28/);
 
@@ -132,7 +138,7 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await settle();
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.trend-line')).animationName"), 'none');
-    assert.equal(await evaluate("getComputedStyle(document.querySelector('.amount-band-bar')).animationName"), 'none');
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.progress-stack > span')).animationName"), 'none');
     await cdp('Emulation.setEmulatedMedia', { features: [] });
 
     // A failed analytics request is local; the core Dashboard stays available.
@@ -149,7 +155,7 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await cdp('Page.navigate', { url: `${origin}/?quiet=1` });
     await waitFor(ready);
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h=>h.textContent)"),
-      ['Risk distribution', 'Risk by transaction size', 'Needs attention', 'Recent transactions']);
+      ['Risk distribution', 'Audit progress', 'Needs attention', 'Recent transactions']);
     assert.equal(await evaluate("document.querySelectorAll('.dash-period,.area-trend,.area-activity,.area-categories,.dash-insights').length"), 0);
     assert.match(await text(), /Evaluation coverage[\s\S]*Full[\s\S]*Partial[\s\S]*None/);
     assert.doesNotMatch(await text(), /No risk observations|Category breakdowns|No cases were closed|Where risk sits/);
@@ -167,6 +173,37 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     await waitFor(`${ready} && document.querySelector('.trend-chart')`);
     assert.equal(await calls('/analytics'), 1);
     assert.match(await text(), /Run live transaction/);
+    // Team progress: only Khalid's team, one row per member with work, most remaining first.
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h => h.textContent)"),
+      ['Risk distribution', 'Team progress', 'Needs attention', 'Recent transactions', 'Risk trend']);
+    assert.equal(await evaluate("document.querySelector('.area-progress .dash-card-heading p').textContent"), 'Procurement Audit');
+    assert.deepEqual(await evaluate(stats), ['Assigned=20', 'Reviewed=0', 'Remaining=20', 'Overdue=0']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.progress-members li')].map(li => li.querySelector('.progress-member-name').textContent + ' ' + li.querySelector('.progress-member-count').innerText.replace(/\\s+/g, ' '))"),
+      ['Faisal Alotaibi 0/7 7 left', 'Saad Alghamdi 0/5 5 left', 'Nawaf Alzahrani 0/4 4 left', 'Khalid Alqahtani 0/2 2 left', 'Turki Alsubaie 0/2 2 left']);
+    assert.match(await evaluate("document.querySelector('.progress-members li').querySelector('[role=img]').getAttribute('aria-label')"), /Faisal Alotaibi: 0 of 7 alerts reviewed, 7 remaining/);
+    assert.match(await evaluate("document.querySelector('.area-progress .progress-cases').innerText"), /Team cases[\s\S]*Open\s*1[\s\S]*Investigating\s*0[\s\S]*Escalated\s*1[\s\S]*Resolution requested\s*1[\s\S]*Closed\s*1/i);
+    assert.equal(await evaluate("document.querySelector('.area-progress .text-link').getAttribute('href')"), '/team-activity');
+    assert.doesNotMatch(await evaluate("document.querySelector('.area-progress').innerText"), /Rakan|Hamad|Ziyad|Lama|Nasser|Vendor Compliance|Treasury|Needs review|unassigned/, 'no other team and no organization totals');
+    for (const width of [1440, 1024, 768, 390]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
+      await settle(); await pause(200);
+      assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `supervisor overflow at ${width}`);
+      assert.ok(await evaluate("[...document.querySelectorAll('.area-progress .progress-member-name, .area-progress .progress-member-count')].every(n => n.getBoundingClientRect().right <= document.querySelector('.area-progress').getBoundingClientRect().right + 0.5)"), `member rows fit at ${width}`);
+      if (width >= 1200) assert.ok(await evaluate("Math.abs(document.querySelector('.area-progress').getBoundingClientRect().top - document.querySelector('.area-dist').getBoundingClientRect().top) < 1"), 'progress sits beside Risk distribution');
+      if (SCREENSHOTS) await evaluate("window.scrollTo(0,0); Promise.all(document.getAnimations().filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))");
+      if (SCREENSHOTS) await writeFile(`${SCREENSHOTS}-supervisor-${width}.png`, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
+    }
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+
+    // A Supervisor with a smaller team sees only that team.
+    await cdp('Page.navigate', { url: `${origin}/?role=SUPERVISOR&progress=reem` });
+    await waitFor(`${ready} && document.querySelector('.progress-members')`);
+    assert.equal(await evaluate("document.querySelector('.area-progress .dash-card-heading p').textContent"), 'Treasury & Disbursements');
+    assert.deepEqual(await evaluate(stats), ['Assigned=6', 'Reviewed=0', 'Remaining=6', 'Overdue=0']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.progress-member-name')].map(n => n.textContent)"), ['Lama Alharthi', 'Nasser Albalawi', 'Reem Alzahrani']);
+    assert.match(await evaluate("document.querySelector('.area-progress .progress-cases').innerText"), /Team cases\s*None/i);
+    assert.doesNotMatch(await evaluate("document.querySelector('.area-progress').innerText"), /Faisal|Saad|Nawaf|Turki|Procurement/);
+    if (SCREENSHOTS) await writeFile(`${SCREENSHOTS}-supervisor-small-1440.png`, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
 
     // Auditor: assigned-work layout, never requests organization analytics.
     await cdp('Page.navigate', { url: `${origin}/?role=AUDITOR` });
@@ -179,15 +216,37 @@ test('local browser: dashboard intelligence, period races, refresh retention, ro
     assert.match(auditor, /Your work/);
     assert.match(auditor, /2\s*active alerts in your queue/);
     assert.doesNotMatch(auditor, /Run live transaction|Risk trend|Risk by transaction size|Evaluation coverage|Audit outcomes|Dataset Payments/);
-    assert.equal(await calls('/dashboard/amount-bands'), 0, 'Auditor never requests organization bands');
+    // My progress: only Faisal's own assigned alerts and cases.
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h => h.textContent)"),
+      ['Risk distribution', 'My progress', 'Needs attention', 'Recent assigned transactions', 'Your work']);
+    assert.deepEqual(await evaluate(stats), ['Assigned=7', 'Reviewed=0', 'Remaining=7', 'Overdue=0']);
+    assert.equal(await evaluate("document.querySelector('.progress-own-count').textContent"), '0 / 7');
+    assert.equal(await evaluate("document.querySelector('.progress-own-track').getAttribute('aria-valuetext')"), '0 of 7');
+    assert.match(await evaluate("document.querySelector('.area-progress .progress-cases').innerText"), /My cases[\s\S]*Open\s*1[\s\S]*Investigating\s*0[\s\S]*Resolution requested\s*0[\s\S]*Closed\s*0/i);
+    assert.equal(await evaluate("document.querySelector('.area-progress .text-link').textContent"), 'View my cases');
+    assert.equal(await evaluate("document.querySelector('.area-progress .text-link').getAttribute('href')"), '/cases');
+    assert.equal(await evaluate("document.querySelectorAll('.area-progress .progress-members, .area-progress .progress-stack').length"), 0, 'no team or organization view');
+    assert.doesNotMatch(await evaluate("document.querySelector('.area-progress').innerText"), /Saad|Nawaf|Turki|Khalid|Team cases|Needs review/i);
     assert.equal(await evaluate("!!document.querySelector('.area-categories')"), false, 'single-category card is omitted');
-    for (const width of [1440, 768, 390]) {
+    for (const width of [1440, 1024, 768, 390]) {
       await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
       await settle(); await pause(260);
       assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `auditor overflow at ${width}`);
+      assert.ok(await evaluate("[...document.querySelectorAll('.area-progress .progress-stat')].every(n => n.scrollWidth <= n.clientWidth + 1)"), `auditor counts fit at ${width}`);
+      if (width >= 768) assert.ok(await evaluate("Math.abs(document.querySelector('.area-progress').getBoundingClientRect().top - document.querySelector('.area-dist').getBoundingClientRect().top) < 1"), `My progress beside Risk distribution at ${width}`);
       if (SCREENSHOTS) await evaluate("window.scrollTo(0,0); Promise.all(document.getAnimations().filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})))");
       if (SCREENSHOTS) await writeFile(`${SCREENSHOTS}-auditor-${width}.png`, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
     }
+    // An Auditor with a smaller workload: own counts only.
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await cdp('Page.navigate', { url: `${origin}/?role=AUDITOR&progress=turki` });
+    await waitFor(`${ready} && document.querySelector('.progress-own')`);
+    assert.deepEqual(await evaluate(stats), ['Assigned=2', 'Reviewed=0', 'Remaining=2', 'Overdue=0']);
+    assert.equal(await evaluate("document.querySelector('.progress-own-count').textContent"), '0 / 2');
+    assert.match(await evaluate("document.querySelector('.area-progress .progress-cases').innerText"), /My cases[\s\S]*Open\s*0[\s\S]*Closed\s*1/i);
+    if (SCREENSHOTS) await writeFile(`${SCREENSHOTS}-auditor-small-1440.png`, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
+    // The removed card's endpoint is never requested by any role.
+    assert.equal(await calls('/dashboard/amount-bands'), 0, 'Risk by transaction size is no longer requested');
     assert.deepEqual(browserErrors, []);
   } finally {
     await session.close();

@@ -139,11 +139,11 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
     assert.doesNotMatch(await evaluate("document.querySelector('main').innerText"), /47,532/, 'connected numbers never appear for the uploaded source');
     assert.equal(await calls("c.path === '/dashboard/summary'"), connectedSummaryCalls, 'uploaded dashboard reads Feed endpoints only');
     // Same Dashboard design as connected data: KPI cards, combined Risk distribution,
-    // risk by transaction size, needs attention and recent transactions.
+    // the role-aware progress card, needs attention and recent transactions.
     await waitFor("document.querySelector('.area-dist .risk-donut')");
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.kpi-card dt')].map(n => n.textContent)"), ['Transactions', 'Evaluated', 'High risk', 'Needs review']);
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h => h.textContent)"),
-      ['Risk distribution', 'Risk by transaction size', 'Needs attention', 'Recent transactions']);
+      ['Risk distribution', 'Audit progress', 'Needs attention', 'Recent transactions']);
     // Values are the uploaded file's own saved results (one HIGH, one LOW, one unscored record).
     assert.match(await evaluate("document.querySelector('.area-dist').innerText"), /High risk\s*1[\s\S]*Low risk\s*1[\s\S]*Average risk score\s*47/);
     assert.match(await evaluate("document.querySelector('.area-attention').innerText"), /127[\s\S]*ACME-1000/);

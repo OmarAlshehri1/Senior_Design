@@ -66,26 +66,51 @@ export function adaptDashboardSummary(value) {
   });
 }
 
-// Organization risk by amount band (Admin/Supervisor). Rejects malformed data
-// so the Dashboard hides the card instead of drawing invented values.
-export function adaptAmountBands(value) {
-  const bands = value?.bands;
-  const valid = Array.isArray(bands) && bands.length > 0 && bands.every((band) => band
-    && Number.isFinite(Number(band.lower)) && (band.upper === null || Number.isFinite(Number(band.upper)))
-    && ['transactions', 'low', 'medium', 'high', 'unscored'].every((key) => Number.isSafeInteger(band[key]) && band[key] >= 0)
-    && band.low + band.medium + band.high + band.unscored === band.transactions);
-  if (!valid) throw new Error('Risk by transaction size is unavailable.');
+// Audit work progress (Dashboard). Scope is decided by the backend from the
+// signed-in account: ORGANIZATION (Admin), TEAM (Supervisor), OWN (Auditor).
+// Malformed or inconsistent data is rejected so the card never draws invented values.
+const WORK_SCOPES = Object.freeze({ ADMIN: 'ORGANIZATION', SUPERVISOR: 'TEAM', AUDITOR: 'OWN' });
+const CASE_KEYS = Object.freeze([['open', 'open'], ['investigating', 'investigating'], ['escalated', 'escalated'],
+  ['resolved', 'resolved'], ['resolution_requested', 'resolutionRequested'], ['closed', 'closed']]);
+const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
+
+export function adaptWorkProgress(value, role) {
+  const fail = () => { throw new Error('Audit progress is unavailable.'); };
+  if (!value || typeof value !== 'object') fail();
+  const scope = value.scope;
+  if (!Object.values(WORK_SCOPES).includes(scope) || (role && WORK_SCOPES[role] !== scope)) fail();
+  const alerts = value.alerts;
+  const cases = value.cases;
+  if (!alerts || !cases || !Array.isArray(value.members)) fail();
+  if (!['in_review', 'reviewed', 'assigned'].every((key) => isCount(alerts[key]))) fail();
+  if (scope === 'ORGANIZATION' ? !isCount(alerts.unassigned) : alerts.unassigned !== null && alerts.unassigned !== undefined) fail();
+  if (scope !== 'ORGANIZATION' && alerts.assigned !== alerts.in_review + alerts.reviewed) fail();
+  if (!isCount(cases.total) || !isCount(cases.overdue) || !CASE_KEYS.every(([key]) => isCount(cases[key]))
+    || CASE_KEYS.reduce((sum, [key]) => sum + cases[key], 0) !== cases.total || cases.overdue > cases.total - cases.closed) fail();
+  if (scope !== 'TEAM' && value.members.length) fail();
+  const members = value.members.map((row) => {
+    if (!row || typeof row.user_id !== 'string' || typeof row.name !== 'string'
+      || !['assigned', 'reviewed', 'remaining', 'open_cases', 'closed_cases', 'overdue_cases'].every((key) => isCount(row[key]))
+      || row.assigned !== row.reviewed + row.remaining || row.overdue_cases > row.open_cases) fail();
+    return Object.freeze({ id: row.user_id, name: row.name.trim() || 'Team member', role: row.role ?? null,
+      assigned: row.assigned, reviewed: row.reviewed, remaining: row.remaining,
+      openCases: row.open_cases, closedCases: row.closed_cases, overdueCases: row.overdue_cases });
+  });
   return Object.freeze({
-    currency: typeof value.currency === 'string' ? value.currency : null,
-    excluded_other_currency: Number.isSafeInteger(value.excluded_other_currency) ? value.excluded_other_currency : 0,
-    bands: Object.freeze(bands.map((band) => Object.freeze({ ...band }))),
+    scope,
+    team: scope === 'TEAM' && typeof value.team?.name === 'string' ? Object.freeze({ id: value.team.id ?? null, name: value.team.name }) : null,
+    alerts: Object.freeze({ unassigned: scope === 'ORGANIZATION' ? alerts.unassigned : null,
+      inReview: alerts.in_review, reviewed: alerts.reviewed, assigned: alerts.assigned }),
+    cases: Object.freeze({ total: cases.total, overdue: cases.overdue,
+      ...Object.fromEntries(CASE_KEYS.map(([key, name]) => [name, cases[key]])) }),
+    members: Object.freeze(members),
   });
 }
 
 export function createDashboardService(client = apiClient) {
   return Object.freeze({
-    async getAmountBands(options = {}) {
-      return adaptAmountBands(await client.get('/dashboard/amount-bands', options));
+    async getWorkProgress(role, options = {}) {
+      return adaptWorkProgress(await client.get('/dashboard/work-progress', options), role);
     },
     async getCategories(options = {}) {
       return adaptDashboardCategories(await client.get('/dashboard/categories', options));

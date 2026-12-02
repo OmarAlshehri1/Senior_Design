@@ -39,6 +39,12 @@ async def get_dashboard_amount_bands(user: dict = Depends(get_current_user)):
     return await _call(analytics.get_dashboard_amount_bands, actor_id=user["id"])
 
 
+@router.get("/dashboard/work-progress", dependencies=[AllowedRoles])
+async def get_dashboard_work_progress(user: dict = Depends(get_current_user)):
+    # Admin: organization; Supervisor: own team; Auditor: own assignments (enforced in the database).
+    return await _call(analytics.get_dashboard_work_progress, actor_id=user["id"])
+
+
 @router.get("/analytics", dependencies=[Depends(require_roles("SUPERVISOR", "ADMIN"))])
 async def get_analytics(
     period: Literal["7_DAYS", "30_DAYS", "90_DAYS"] = Query(default="30_DAYS"),

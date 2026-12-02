@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { transactionReference } from '../src/utils/presentation.js';
 import { emptyLiveTransaction, LIVE_EXAMPLES, livePreflight, liveTransactionPayload } from '../src/services/liveTransaction.js';
 import { adaptFeedPage, adaptFeedTransaction, feedRuleStatus } from '../src/workspace/uploadedModels.js';
-import { adaptAmountBands } from '../src/services/dashboardService.js';
-import { amountBandModel, bandLabel } from '../src/dashboard/dashboardModels.js';
+import { adaptWorkProgress } from '../src/services/dashboardService.js';
+import { WORK_PROGRESS } from './fixtures/workProgressData.js';
 import { analyzeCompanyHistory, parseHistoryCsv } from '../src/model/companyHistory.js';
 import { getNavigationState } from '../src/auth/navigationConfig.js';
 import { activeSourceLabel, CONNECTED_WORKSPACE, uploadedWorkspace } from '../src/workspace/workspace.js';
@@ -48,17 +48,29 @@ test('uploaded records map into the shared transaction presentation without inve
   assert.deepEqual(adaptFeedPage({ items: [row, null, { nope: 1 }], total: 3 }).items.map((value) => value.id), ['u1']);
 });
 
-test('risk by transaction size validates backend totals and never combines currencies', () => {
-  const value = { currency: 'USD', excluded_other_currency: 2, bands: [
-    { lower: 0, upper: 1000, transactions: 10, total_amount: 5000, low: 9, medium: 1, high: 0, unscored: 0 },
-    { lower: 100000, upper: null, transactions: 4, total_amount: 900000, low: 0, medium: 3, high: 1, unscored: 0 }] };
-  const model = amountBandModel(adaptAmountBands(value));
-  assert.deepEqual(model.items.map((item) => item.label), ['Under $1K', '$100K+']);
-  assert.equal(model.top.label, '$100K+'); assert.equal(model.elevated, 5); assert.equal(model.topShare, 80); assert.equal(model.excluded, 2);
-  assert.throws(() => adaptAmountBands({ bands: [{ ...value.bands[0], low: 99 }] }), /unavailable/, 'parts must add up to the band total');
-  assert.throws(() => adaptAmountBands({ bands: [] }));
-  assert.equal(bandLabel(1000, 5000, 'USD'), '$1K–5K');
-  assert.equal(bandLabel(0, 1000, 'SAR'), 'Under 1K SAR');
+test('audit progress accepts only consistent, role-matching backend counts', () => {
+  const copy = (key) => JSON.parse(JSON.stringify(WORK_PROGRESS[key]));
+  const admin = adaptWorkProgress(copy('admin'), 'ADMIN');
+  assert.deepEqual(admin.alerts, { unassigned: 3544, inReview: 63, reviewed: 1, assigned: 64 });
+  assert.deepEqual([admin.cases.total, admin.cases.open, admin.cases.closed, admin.cases.overdue], [9, 2, 2, 0]);
+  const team = adaptWorkProgress(copy('khalid'), 'SUPERVISOR');
+  assert.equal(team.team.name, 'Procurement Audit');
+  assert.deepEqual(team.members.map((m) => [m.name, m.assigned, m.reviewed, m.remaining]).slice(0, 2), [['Faisal Alotaibi', 7, 0, 7], ['Saad Alghamdi', 5, 0, 5]]);
+  const own = adaptWorkProgress(copy('faisal'), 'AUDITOR');
+  assert.deepEqual([own.alerts.assigned, own.alerts.reviewed, own.alerts.inReview, own.cases.open], [7, 0, 7, 1]);
+  // A response for another scope is never drawn for this role (no organization or team data for an Auditor).
+  assert.throws(() => adaptWorkProgress(copy('admin'), 'AUDITOR'), /unavailable/);
+  assert.throws(() => adaptWorkProgress(copy('khalid'), 'AUDITOR'), /unavailable/);
+  assert.throws(() => adaptWorkProgress(copy('faisal'), 'SUPERVISOR'), /unavailable/);
+  assert.throws(() => adaptWorkProgress({ ...copy('faisal'), members: copy('khalid').members }, 'AUDITOR'), /unavailable/, 'member rows only for a team');
+  assert.throws(() => adaptWorkProgress({ ...copy('faisal'), alerts: { unassigned: 5, in_review: 7, reviewed: 0, assigned: 7 } }, 'AUDITOR'), /unavailable/);
+  // Totals must add up.
+  assert.throws(() => adaptWorkProgress({ ...copy('faisal'), alerts: { unassigned: null, in_review: 7, reviewed: 1, assigned: 7 } }, 'AUDITOR'), /unavailable/);
+  assert.throws(() => adaptWorkProgress({ ...copy('khalid'), cases: { ...copy('khalid').cases, total: 5 } }, 'SUPERVISOR'), /unavailable/);
+  const badMember = copy('khalid'); badMember.members[0].remaining = 3;
+  assert.throws(() => adaptWorkProgress(badMember, 'SUPERVISOR'), /unavailable/);
+  assert.throws(() => adaptWorkProgress({ ...copy('turki'), cases: { ...copy('turki').cases, overdue: 1 } }, 'AUDITOR'), /unavailable/, 'a closed case is never overdue');
+  assert.throws(() => adaptWorkProgress(null, 'ADMIN'), /unavailable/);
 });
 
 test('company history learns vendor, amount and category patterns for at most three simple charts', () => {

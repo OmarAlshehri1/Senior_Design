@@ -42,6 +42,15 @@ def get_dashboard_amount_bands(*, actor_id: str) -> dict:
     return result
 
 
+def get_dashboard_work_progress(*, actor_id: str) -> dict:
+    """Alert-review and case progress, scoped by the database to the actor's role."""
+    result = identity.rpc("get_dashboard_work_progress", p_actor=actor_id)
+    if (not isinstance(result, dict) or not isinstance(result.get("alerts"), dict)
+            or not isinstance(result.get("cases"), dict) or not isinstance(result.get("members"), list)):
+        raise identity.IdentityError("ANALYTICS_UNAVAILABLE")
+    return result
+
+
 def list_audit_rules() -> dict:
     items = []
     for index, definition in enumerate(RULE_DEFINITIONS, start=1):
