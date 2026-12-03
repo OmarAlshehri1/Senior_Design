@@ -110,7 +110,7 @@ test('business report view: generation state, failure, scope, status and export 
   const { BusinessReportsView } = await vite.ssrLoadModule('/src/components/BusinessReports.jsx');
   let release;
   const controller = createBusinessReportController({
-    list: async () => ({ items: [{ id: 'r-1', scope: 'TEAM', period_start: '2026-11-29T00:00:00Z', created_at: '2026-11-30T08:00:00Z' }], total: 1 }),
+    list: async () => ({ items: [{ id: 'r-1', scope: 'TEAM', period_start: '2026-11-29T00:00:00Z', period_end:'2026-11-30T00:00:00Z', created_at: '2026-11-30T08:00:00Z' }], total: 1 }),
     get: async () => document(),
     create: () => new Promise((resolve) => { release = resolve; }),
     download: async () => new Blob(['<p>memo</p>']),

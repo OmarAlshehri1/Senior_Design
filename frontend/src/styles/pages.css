@@ -438,3 +438,9 @@
 .team-activity-grid > .panel { height: 100%; }
 .team-activity-page { row-gap: var(--space-6); }
 .team-activity-page .team-scope-area, .team-activity-page .team-management-area { margin-top: 0; }
+
+/* Keep the case description readable beside its longer creation action. */
+@media (max-width: 600px) {
+  .cases-page > .page-header { flex-direction: column; align-items: stretch; }
+  .cases-page > .page-header .page-header-actions { justify-content: flex-start; }
+}

@@ -31,7 +31,7 @@ for (const [source, org] of [['fixture-company', 1], ['unapproved-company', 2]])
 }
 const allowed = new Set(['list_company_import_sources', 'company_import_history', 'store_company_import', 'get_company_import',
   'preview_company_import', 'confirm_company_import', 'company_import_progress', 'claim_ingestion_validation', 'finish_ingestion_validation',
-  'release_ingestion_validation', 'prepare_feed_audits', 'claim_feed_audit', 'finish_feed_audit', 'release_feed_audit',
+  'release_ingestion_validation', 'prepare_feed_audits', 'claim_feed_audit', 'claim_feed_work', 'finish_feed_assessment', 'release_feed_assessment', 'finish_feed_audit', 'release_feed_audit',
   'list_review_feed_sources', 'read_review_feed', 'read_feed_summary_report', 'read_feed_exceptions',
   'ingestion_source', 'submit_ingestion_event', 'read_ingestion_receipts']);
 console.log(JSON.stringify({ ready: true, mapping, admin }));

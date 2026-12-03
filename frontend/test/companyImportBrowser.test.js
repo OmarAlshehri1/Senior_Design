@@ -152,6 +152,7 @@ test('local browser: one-step import, automatic mapping, review only when needed
   } finally {
     socket?.close();
     if (browser && browser.exitCode === null) { const exited = new Promise((resolve) => browser.once('exit', resolve)); browser.kill(); await exited; }
+    browser?.stderr?.destroy();
     await vite?.close();
     await rm(profile, { recursive: true, force: true });
   }

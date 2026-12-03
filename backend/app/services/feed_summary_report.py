@@ -1,14 +1,15 @@
 """Export one database-generated, currently authorized aggregate snapshot."""
 from app.services.feed_exception_report import build_rows_export
+from app.services.executive_report import date_label
 
 
 def summary_rows(report):
     rows = [
         ['Feed audit summary', 'Live saved-outcome summary; not an approved management memorandum'],
         ['Assessment basis', 'Each transaction uses its latest completed assessment; earlier results remain in assessment history.'],
-        ['As of (UTC)', report['as_of']], ['Source', report['source_id']], ['Scope', report['scope']],
-        ['Team filter', report.get('team_id')], ['Period start (inclusive)', report.get('period_start')],
-        ['Period end (exclusive)', report.get('period_end')], ['Period basis', report['period_basis']],
+        ['As of (Riyadh)', date_label(report['as_of'])], ['Source', report['source_id']], ['Scope', report['scope']],
+        ['Team filter', report.get('team_id')], ['Period start (inclusive, Riyadh)', date_label(report.get('period_start'))],
+        ['Period end (exclusive, Riyadh)', date_label(report.get('period_end'))], ['Period basis', report['period_basis']],
         ['Population', 'SOURCE includes canonical transactions; team and Supervisor scopes include only visible rule-failed transactions. Pending validation receipts are excluded.'],
         ['Interpretation', 'Recorded payment amounts are not losses. Rule failures and review decisions are not confirmed fraud. Simulation clocks/references remain simulation inputs.'],
         ['Currency policy', 'Separate totals by currency. No conversion or cross-currency grand total.'],
@@ -34,12 +35,17 @@ def summary_rows(report):
     for clock in report['clocks']:
         rows.append([f"Clock: {clock['time_basis']}", clock['transactions']])
     rows.append(['Schedule coverage', f"{len(report['schedule'])} of {report['counts']['transactions']} transactions; latest {report['schedule_limit']} maximum"])
-    for transaction in report['schedule']:
-        rows.append(['Transaction', transaction['id']])
-        for key, value in transaction.items():
-            if key != 'id':
-                rows.append(['Department / category' if key == 'category' else key,
-                             (value or 'Uncategorized') if key == 'category' else value])
+    labels = {'record_id':'Record reference','vendor_name':'Vendor','amount':'Amount (exact)',
+        'currency':'Currency','received_at':'Arrival (Riyadh)','job_status':'Processing',
+        'risk_level':'Risk level','risk_score':'Risk score','failed_controls':'Failed controls',
+        'review_status':'Review status','resolution':'Recorded outcome','assigned_team':'Assigned team'}
+    rows.append(['Significant findings shown', f"{min(8,len(report['schedule']))} of {len(report['schedule'])} eligible details. Complete eligible findings are available in Excel."])
+    for transaction in report['schedule'][:8]:
+        rows.append(['Transaction reference', transaction.get('record_id') or transaction['id']])
+        for key, title in labels.items():
+            if key in transaction:
+                value=transaction[key]
+                rows.append([title, date_label(value) if key=='received_at' else value])
     return [[str(key), 'Not recorded' if value is None else str(value)] for key, value in rows]
 
 
@@ -48,42 +54,6 @@ def build_summary_export(report, format):
         from app.services.feed_summary_pdf import build_summary_pdf
         return build_summary_pdf(report), 'application/pdf'
     if format == 'xlsx':
-        from io import BytesIO
-        from openpyxl import load_workbook
-        from openpyxl.styles import Alignment, Font, PatternFill
-        content, media_type = build_rows_export(summary_rows(report), format, 'Feed audit summary', 'Feed summary')
-        workbook = load_workbook(BytesIO(content))
-
-        def table_sheet(title, headings, rows, widths):
-            sheet = workbook.create_sheet(title)
-            sheet.append(headings)
-            for row in rows:
-                sheet.append(['Not recorded' if value is None else value for value in row])
-            for row in sheet.iter_rows():
-                for cell in row:
-                    if isinstance(cell.value, str):
-                        cell.data_type = 's'  # Imported labels/references cannot become formulas.
-                    cell.alignment = Alignment(wrap_text=True, vertical='top')
-            for cell in sheet[1]:
-                cell.font = Font(bold=True, color='FFFFFF')
-                cell.fill = PatternFill('solid', fgColor='173651')
-            for column, width in zip(sheet.iter_cols(min_row=1, max_row=1), widths):
-                sheet.column_dimensions[column[0].column_letter].width = width
-            sheet.freeze_panes = 'A2'
-            sheet.auto_filter.ref = sheet.dimensions
-
-        if 'departments' in report:
-            table_sheet('Departments', ['Department / category', 'Currency', 'Transactions', 'Processed',
-                        'Flagged by rules', 'Recorded amount (exact)', 'Rule-flagged amount (exact)'],
-                        [[row.get(key) for key in ('category', 'currency', 'transactions', 'completed',
-                          'failed_transactions', 'recorded_amount', 'failed_recorded_amount')]
-                         for row in report['departments']], [32, 14, 16, 16, 20, 30, 30])
-        table_sheet('Transactions', ['Transaction ID', 'Record', 'Department / category', 'Amount (exact)',
-                    'Currency', 'Arrival (UTC)', 'Processing'],
-                    [[row['id'], row.get('record_id'), row.get('category') or 'Uncategorized',
-                      row.get('amount'), row.get('currency'), row.get('received_at'), row.get('job_status')]
-                     for row in report['schedule']], [40, 40, 32, 30, 14, 30, 20])
-        output = BytesIO()
-        workbook.save(output)
-        return output.getvalue(), media_type
+        from app.services.feed_summary_workbook import build_feed_workbook
+        return build_feed_workbook(report), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     return build_rows_export(summary_rows(report), format, 'Feed audit summary', 'Feed summary')

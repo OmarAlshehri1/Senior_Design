@@ -6,9 +6,11 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, LongTable, TableStyle, CondPageBreak
+from reportlab.graphics.shapes import Drawing, Rect, String
 
 from app.services.business_report_pdf import _register_fonts
-from app.services.feed_exception_pdf import display, label, timestamp
+from app.services.feed_exception_pdf import display, label
+from app.services.executive_report import date_label as timestamp
 
 
 def build_summary_pdf(report):
@@ -58,7 +60,7 @@ def build_summary_pdf(report):
                   p(f"Saved-outcome snapshot | As of {timestamp(report['as_of'])}", 'note'),
                   p('Each transaction uses its latest completed assessment. Earlier results remain in assessment history.', 'note'),
                   p(f"Source: {report['source_id']} | Scope: {label(report['scope'])} | Team filter: {display(report.get('team_id'))}", 'note'),
-                  p(f"Arrival period: {timestamp(report.get('period_start'))} (inclusive) to {timestamp(report.get('period_end'))} (exclusive)", 'note'),
+                  p(f"Arrival period (Riyadh): {timestamp(report.get('period_start'))} (inclusive) to {timestamp(report.get('period_end'))} (exclusive)" if report.get('period_start') else 'Arrival period: Whole source', 'note'),
                   p(f"Period basis: {label(report['period_basis'])}", 'note')])
     section('01  Processing and review')
     counts = list(report['counts'].items())
@@ -70,6 +72,19 @@ def build_summary_pdf(report):
             row.extend([label(key), value])
         count_rows.append(row + (['—', '—'] if len(pair) == 1 else []))
     table(count_rows, [doc.width*.39, doc.width*.11, doc.width*.39, doc.width*.11])
+    # Vector charts use complete scoped aggregate counts, never the detail sample.
+    chart_values=[('Outstanding',report['counts'].get('open_exceptions',0)),
+                  ('In review',report['counts'].get('in_review',0)),
+                  ('Closed',report['counts'].get('closed_exceptions',0))]
+    if any(value for _,value in chart_values):
+        section('Review progress')
+        drawing=Drawing(doc.width,60)
+        maximum=max(value for _,value in chart_values)
+        for index,(name,value) in enumerate(chart_values):
+            y=42-index*18
+            drawing.add(String(0,y,f'{name}: {value}',fontName='MemoVera',fontSize=8))
+            drawing.add(Rect(140,y-2,(doc.width-155)*value/maximum,10,fillColor=colors.HexColor('#087f79'),strokeColor=None))
+        story.append(drawing)
     section('02  Amounts by currency')
     table([['Currency', 'Transactions', 'Amounts recorded', 'Recorded amount (exact)', 'Rule-failed amount (exact)']] + [
         [c.get('currency') or 'Unspecified', c.get('transactions'), c.get('amounts_recorded'),
@@ -77,14 +92,14 @@ def build_summary_pdf(report):
         [65, 85, 100, (doc.width-250)/2, (doc.width-250)/2])
     if 'departments' in report:
         section('03  Department / category breakdown')
-        story.append(p(f"{len(report['departments'])} of {report['departments_group_count']} department/currency groups; "
+        story.append(p(f"{min(10,len(report['departments']))} of {report['departments_group_count']} department/currency groups; "
                        f"largest {report['departments_limit']} maximum. Missing classifications are Uncategorized. "
                        'Currency amounts remain separate; flagged payments are not confirmed losses.', 'note'))
         table([['Department / category', 'Currency', 'Transactions', 'Processed', 'Flagged by rules',
                 'Recorded amount (exact)', 'Rule-flagged amount (exact)']] + [
             [d['category'], d.get('currency') or 'Unspecified', d['transactions'], d['completed'],
              d['failed_transactions'], d.get('recorded_amount'), d.get('failed_recorded_amount')]
-            for d in report['departments']], [doc.width*fraction for fraction in (.22, .08, .10, .10, .10, .20, .20)])
+            for d in report['departments'][:10]], [doc.width*fraction for fraction in (.22, .08, .10, .10, .10, .20, .20)])
     section('04  Rule outcomes')
     table([['Rule', 'Passed', 'Failed', 'Not evaluated', 'Missing / unknown']] + [
         [label(r['rule_key']), r.get('passed'), r.get('failed'), r.get('not_evaluated'),
@@ -96,26 +111,26 @@ def build_summary_pdf(report):
                    'rule-failed transactions. Pending validation receipts are excluded. Recorded amounts are not losses. '
                    'Currency totals remain separate; no currency conversion is applied. Rule failures and review decisions '
                    'are not confirmed fraud. Simulation inputs remain simulated. This is not an approved management memorandum.', 'note'))
-    story.append(CondPageBreak(180))
-    section('05  Transaction schedule')
-    story.append(p(f"{len(report['schedule'])} of {report['counts']['transactions']} transactions shown; "
-                   f"latest {report['schedule_limit']} maximum. "
-                   'Aggregates above cover the entire authorized report population.', 'note'))
-    story.append(p('A rule-failed transaction without a saved review starts in Open. A dash means not recorded. '
-                   'The review column lists failure / review state, then decision / version (v). Amounts preserve exact stored precision.', 'note'))
-    rows = [['Transaction ID / record / department', 'Amount / currency', 'Arrival (UTC)', 'Processing',
-             'Rule failure / review', 'Assigned team']]
-    for tx in report['schedule']:
+    story.append(CondPageBreak(250))
+    section('05  Significant findings')
+    eligible=[tx for tx in report['schedule'] if tx.get('failed')]
+    selected=sorted(eligible,key=lambda tx:(tx.get('review_status')=='CLOSED',str(tx['id'])))[:8]
+    available=report.get('eligible_findings',len(eligible))
+    story.append(p(f"Showing {len(selected)} of {available} eligible findings available in Excel. "
+                   f"Population: {report['counts']['transactions']} transactions. Normal transactions are aggregated. "
+                   'Review outcomes are recorded decisions, not proof of fraud.', 'note'))
+    rows = [['Transaction ID / record / department', 'Amount / currency', 'Arrival (Riyadh)', 'Processing / risk',
+             'Review / outcome', 'Assigned team']]
+    for tx in selected:
         review = tx.get('review_status') or ('OPEN' if tx.get('failed') else None)
         decision = label(tx['resolution']) if tx.get('resolution') else '—'
-        version = str(tx['version']) if tx.get('version') is not None else '—'
         rows.append([
-            f"{tx['id']}\n{display(tx.get('record_id'))}\nDepartment / category: {tx.get('category') or 'Uncategorized'}",
+            f"{tx['id']}\n{display(tx.get('record_id'))}\nVendor: {display(tx.get('vendor_name'))}\nControls: {str(tx.get('failed_controls') or 'Not recorded')[:100]}",
             f"{display(tx.get('amount'))}\n{display(tx.get('currency'))}",
             timestamp(tx.get('received_at')),
-            label(tx.get('job_status') or 'Not recorded'),
-            f"{display(tx.get('failed'))} / {label(review) if review else '—'}\n{decision} / v{version}",
-            tx.get('team_id') or '—',
+            label(tx.get('job_status') or 'Not recorded')+'\n'+(label(tx.get('risk_level'))+' / '+str(tx.get('risk_score')) if tx.get('risk_score') is not None else 'Not scored'),
+            f"{label(review) if review else '—'}\n{decision}",
+            tx.get('assigned_team') or '—',
         ])
     table(rows, [214, 104, 112, 78, 155, doc.width-663])
 

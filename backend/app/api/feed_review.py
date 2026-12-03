@@ -178,7 +178,7 @@ async def exception_download(transaction_id: UUID, source_id: str = Query(min_le
     })
 
 
-async def summary_record(user, source_id, period_start, period_end, team_id):
+async def summary_record(user, source_id, period_start, period_end, team_id, *, detail=False):
     if user['role'] not in ('ADMIN', 'SUPERVISOR'):
         raise HTTPException(403, detail='FORBIDDEN')
     if ((period_start is None) != (period_end is None)
@@ -186,7 +186,13 @@ async def summary_record(user, source_id, period_start, period_end, team_id):
                    for value in (period_start, period_end))
             or (period_start is not None and period_start >= period_end)):
         raise HTTPException(422, detail='Supply an ordered pair of timezone-aware period boundaries, or neither.')
-    return await read('read_feed_summary_report', user, p_source=source_id,
+    if period_start is not None:
+        from app.services.report_periods import normalize_report_period
+        try:
+            period_start, period_end = normalize_report_period(period_start, period_end)
+        except ValueError as exc:
+            raise HTTPException(422, detail=str(exc)) from exc
+    return await read('read_feed_detail_report' if detail else 'read_feed_summary_report', user, p_source=source_id,
                       p_start=period_start.isoformat() if period_start else None,
                       p_end=period_end.isoformat() if period_end else None,
                       p_team=str(team_id) if team_id else None)
@@ -204,7 +210,7 @@ async def summary_download(source_id: str = Query(min_length=1, max_length=128),
                            format: Literal['html', 'xlsx', 'pdf'] = 'html', period_start: datetime | None = None,
                            period_end: datetime | None = None, team_id: UUID | None = None,
                            user: dict = Depends(get_current_user)):
-    report = await summary_record(user, source_id, period_start, period_end, team_id)
+    report = await summary_record(user, source_id, period_start, period_end, team_id, detail=True)
     content, media_type = await run_in_threadpool(build_summary_export, report, format)
     return Response(content, media_type=media_type, headers={
         'Content-Disposition': f'attachment; filename="Feed-Summary.{format}"',

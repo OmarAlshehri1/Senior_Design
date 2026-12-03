@@ -148,7 +148,7 @@ test('Business Report view keeps exports active after preview failure with indep
   pdf = buttons(tree).find((button) => text(button) === 'Downloading PDF…');
   assert.equal(pdf.props.disabled, true); assert.equal(pdf.props['aria-busy'], true);
   assert.equal(buttons(tree).find((button) => text(button) === 'Download Excel').props.disabled, false);
-  assert.equal(buttons(tree).find((button) => text(button) === 'Generate report').props.disabled, false);
+  assert.equal(buttons(tree).find((button) => text(button) === 'Generate Report').props.disabled, false);
   const excelTask = excel.props.onClick();
   tree = BusinessReportsView(props());
   assert.equal(buttons(tree).find((button) => text(button) === 'Downloading Excel…').props.disabled, true);

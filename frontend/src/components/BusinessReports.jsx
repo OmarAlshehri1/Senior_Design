@@ -1,3 +1,5 @@
+import ReportPeriodFields from '../reports/ReportPeriodFields.jsx';
+import { initialReportPeriod, reportPeriodLabel } from '../reports/reportPeriod.js';
 import { formatTimestamp } from '../utils/dateTime.js';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { businessReportsService } from '../services/businessReportsService.js';
@@ -7,7 +9,7 @@ import { createBusinessReportController } from '../utils/businessReportState.js'
 import { Badge, Field, Panel, Switch } from './ui/Layout.jsx';
 import { EmptyState, ErrorState, LoadingState } from './RequestStateView.jsx';
 import { DocIcon, DownloadIcon, SparkIcon } from './icons.jsx';
-import { businessPreviewModel, businessScopeLabel, formatMoney, saveBlob, utcDayLabel } from '../reports/reportModels.js';
+import { businessPreviewModel, businessScopeLabel, formatMoney, saveBlob } from '../reports/reportModels.js';
 
 const DATA_CONTEXTS = Object.freeze([
   { value: 'UNVERIFIED', label: 'Source not verified', hint: 'Use when the data source has not been independently confirmed.' },
@@ -25,7 +27,7 @@ export default function BusinessReports({ typeControl = null }) {
   const [controller] = useState(() => createBusinessReportController(businessReportsService, saveReportFile));
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   // AI commentary is an opt-in enhancement; reports are complete without it.
-  const [form, setForm] = useState({ day: '', dayMode: 'latest', recipient: 'Management and Audit Supervisor',
+  const [form, setForm] = useState({ ...initialReportPeriod(), recipient: 'Management and Audit Supervisor',
     sender: 'Continuous Auditing System — automated preparation', dataContext: 'UNVERIFIED', useGemini: false });
   const [showMemo, setShowMemo] = useState(false);
   useEffect(() => { controller.loadList(); return controller.cancel; }, [controller]);
@@ -49,7 +51,7 @@ export function BusinessReportPreview({ model }) {
 
     <section className="report-document-section" aria-labelledby="report-overview-heading">
       <h3 id="report-overview-heading">Overview</h3>
-      {total === 0 ? <p className="report-document-note">No dated transactions fall within this scope and day.</p> : <dl className="report-figures" style={{ '--figure-cols': 5 }}>
+      {total === 0 ? <p className="report-document-note">No dated transactions fall within this scope and reporting period.</p> : <dl className="report-figures" style={{ '--figure-cols': 5 }}>
         <div><dt>Transactions</dt><dd>{count(total)}</dd></div>
         <div><dt>Evaluated</dt><dd>{count(model.metrics.evaluated)}{model.metrics.coverage !== null && <small>{model.metrics.coverage}% coverage</small>}</dd></div>
         <div className="is-high"><dt>High risk</dt><dd>{count(high)}</dd></div>
@@ -125,7 +127,7 @@ export function BusinessReportSummary({ model }) {
   const scored = model.distribution.reduce((sum, item) => sum + (item.count ?? 0), 0);
   const failedRules = model.rules.filter((rule) => Number.isFinite(rule.failed)).sort((a, b) => b.failed - a.failed);
   const maxFailed = Math.max(0, ...failedRules.map((rule) => rule.failed));
-  if (model.metrics.total === 0) return <p className="report-document-note">No dated transactions fall within this scope and day.</p>;
+  if (model.metrics.total === 0) return <p className="report-document-note">No dated transactions fall within this scope and reporting period.</p>;
   return <div className="report-summary">
     <dl className="report-summary-metrics">
       <div><dt>Transactions</dt><dd>{count(model.metrics.total)}</dd></div>
@@ -139,7 +141,7 @@ export function BusinessReportSummary({ model }) {
           {model.distribution.map((item) => item.count ? <span key={item.level} className={`is-${item.level.toLowerCase()}`} style={{ flexGrow: item.count }} /> : null)}
         </div>
         <ul className="report-chart-legend">{model.distribution.map((item) => <li key={item.level} className={`is-${item.level.toLowerCase()}`}><span aria-hidden="true" />{item.level === 'HIGH' ? 'High' : item.level === 'MEDIUM' ? 'Medium' : 'Low'}<strong>{count(item.count)}</strong></li>)}</ul></>
-          : <p className="report-document-note">No scored transactions on this day.</p>}
+          : <p className="report-document-note">No scored transactions in this period.</p>}
       </section>
       <section aria-labelledby="report-chart-controls"><h3 id="report-chart-controls">Control failures</h3>
         {failedRules.length ? <ol className="report-bars">{failedRules.map((rule) => <li key={rule.key}><span>{rule.name}</span>
@@ -157,30 +159,21 @@ export function BusinessReportSummary({ model }) {
 export function BusinessReportsView({ state, controller, form, setForm, showMemo = false, setShowMemo = () => {}, typeControl = null }) {
   const { list, selected, preview, busy, errors, notice } = state;
   const detail = state.detail ?? { status: 'idle' };
-  const { day = '', recipient = '', sender = '', dataContext = 'UNVERIFIED', useGemini = false } = form;
+  const { recipient = '', sender = '', dataContext = 'UNVERIFIED', useGemini = false } = form;
   const setField = (field, value) => setForm((current) => ({ ...current, [field]: value }));
   const previewReady = preview.status === 'success' && preview.reportId === selected?.id && list.status !== 'loading';
   const context = DATA_CONTEXTS.find((item) => item.value === dataContext) ?? DATA_CONTEXTS[0];
   const pageCount = Math.max(1, Math.ceil((list.total ?? 0) / 10));
-  const specificDay = form.dayMode === 'day' || Boolean(day);
-  const setSpecificDay = (value) => setForm((current) => ({ ...current, dayMode: value ? 'day' : 'latest', ...(value ? {} : { day: '' }) }));
   const model = detail.status === 'success' && detail.reportId === selected?.id ? businessPreviewModel(detail.report) : null;
   const saveHtml = () => { if (previewReady) saveBlob(new Blob([preview.html], { type: 'text/html' }), `BR-${selected.id}.html`); };
 
   return <div className="business-reports">
     <section className="panel report-generator" aria-labelledby="business-create-heading">
       <h2 id="business-create-heading" className="sr-only">New business report</h2>
-      <form className="report-generator-form" onSubmit={(event) => { event.preventDefault(); controller.generate(specificDay ? form : { ...form, day: '' }); }} aria-busy={busy.generate}>
+      <form className="report-generator-form" onSubmit={(event) => { event.preventDefault(); controller.generate(form); }} aria-busy={busy.generate}>
         {typeControl}
-        <fieldset className="report-period-choice is-inline">
-          <legend>Report day</legend>
-          <label className="report-radio"><input type="radio" name="report-day" checked={!specificDay} onChange={() => setSpecificDay(false)} /><span>Latest day with activity</span></label>
-          <label className="report-radio"><input type="radio" name="report-day" checked={specificDay} onChange={() => setSpecificDay(true)} /><span>A specific day</span></label>
-          {specificDay && <Field label="Day" hint="Midnight to midnight UTC.">
-            <input type="date" value={day} required onChange={(e) => setField('day', e.target.value)} />
-          </Field>}
-        </fieldset>
-        <button className="btn btn-primary report-generate" type="submit" disabled={busy.generate} aria-busy={busy.generate}><SparkIcon aria-hidden="true" />{busy.generate ? 'Generating…' : 'Generate report'}</button>
+        <ReportPeriodFields value={form} onChange={(period) => setForm((current) => ({ ...current, ...period }))} disabled={busy.generate} />
+        <button className="btn btn-primary report-generate" type="submit" disabled={busy.generate} aria-busy={busy.generate}><SparkIcon aria-hidden="true" />{busy.generate ? 'Generating…' : 'Generate Report'}</button>
         <details className="inline-disclosure report-settings">
           <summary>More options</summary>
           <div className="report-settings-fields">
@@ -208,8 +201,8 @@ export function BusinessReportsView({ state, controller, form, setForm, showMemo
           : <section className="panel report-view" aria-labelledby="report-view-heading">
             <header className="report-view-header">
               <div>
-                <p className="page-eyebrow">Business report · UTC day</p>
-                <h2 id="report-view-heading">{utcDayLabel(selected.period_start)}</h2>
+                <p className="page-eyebrow">Business report · Riyadh time</p>
+                <h2 id="report-view-heading">{reportPeriodLabel(selected.period_start, selected.period_end)}</h2>
                 <div className="detail-title-row">
                   <Badge tone="info">{model?.scope ?? businessScopeLabel(selected.scope)}</Badge>
                   <Badge tone="low" dot>Ready</Badge>
@@ -260,7 +253,7 @@ export function BusinessReportsView({ state, controller, form, setForm, showMemo
               return <li key={report.id} className={isOpen ? 'is-open' : undefined}>
                 <button type="button" className="report-library-item" aria-current={isOpen ? 'true' : undefined} disabled={list.status === 'loading'} onClick={() => { controller.selectId(report.id); setShowMemo(false); }}>
                   <span className="report-library-copy">
-                    <strong>{utcDayLabel(report.period_start)}</strong>
+                    <strong>{reportPeriodLabel(report.period_start, report.period_end)}</strong>
                     <span>{businessScopeLabel(report.scope)} · {formatTimestamp(report.created_at, { showZone: false, seconds: false })}</span>
                   </span>
                   <span className="report-library-state">{isOpen ? 'Open' : 'Ready'}</span>

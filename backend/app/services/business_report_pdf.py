@@ -15,7 +15,8 @@ from reportlab.platypus import (
     BaseDocTemplate, Frame, LongTable, PageBreak, PageTemplate,
     Paragraph, Spacer, TableStyle,
 )
-from reportlab.graphics.shapes import Drawing, Rect, String
+from reportlab.graphics.shapes import Drawing, Rect, String, PolyLine, Circle
+from reportlab.graphics.charts.doughnut import Doughnut
 
 
 _FONT_LOCK = Lock()
@@ -110,16 +111,16 @@ def build_business_pdf(report: dict) -> bytes:
     output = BytesIO()
     margin = 36
     ink = colors.HexColor('#172536')
-    blue = colors.HexColor('#0876b9')
-    body = ParagraphStyle('MemoBody', fontName='MemoVera', fontSize=10, leading=15,
-                          textColor=ink, spaceAfter=8, splitLongWords=True)
+    blue = colors.HexColor('#087f79')
+    body = ParagraphStyle('MemoBody', fontName='MemoVera', fontSize=8.5, leading=12,
+                          textColor=ink, spaceAfter=6, splitLongWords=True)
     heading_styles = {
         tag: ParagraphStyle(tag, parent=body, fontName='MemoVeraBold', fontSize=size,
                             leading=size + 4, spaceBefore=8, spaceAfter=6,
                             keepWithNext=True, textColor=blue if tag == 'h2' else ink)
         for tag, size in [('h1', 24), ('h2', 14), ('h3', 11), ('h4', 9)]
     }
-    cell = ParagraphStyle('MemoCell', parent=body, fontSize=8.5, leading=12,
+    cell = ParagraphStyle('MemoCell', parent=body, fontSize=7.3, leading=10,
                           spaceAfter=0)
     header_cell = ParagraphStyle('MemoHeaderCell', parent=cell, fontName='MemoVeraBold')
 
@@ -129,6 +130,9 @@ def build_business_pdf(report: dict) -> bytes:
     def footer(canvas, doc):
         canvas.saveState()
         width, _ = canvas._pagesize
+        canvas.setFont('MemoVeraBold', 7)
+        canvas.setFillColor(blue)
+        canvas.drawString(margin, A4[1]-23, 'CONTINUOUS AUDITING  /  EXECUTIVE AUDIT REPORT')
         canvas.setFont('MemoVera', 6)
         canvas.setFillColor(ink)
         canvas.drawString(margin, 19, f"BR-{report['id']} | Draft - please review before sharing")
@@ -142,12 +146,14 @@ def build_business_pdf(report: dict) -> bytes:
     for name, page_size in [('daily', A4)]:
         width, height = page_size
         doc.addPageTemplates(PageTemplate(name, [Frame(margin, margin, width-2*margin,
-                            height-2*margin, leftPadding=0, rightPadding=0,
+                            height-2*margin-12, leftPadding=0, rightPadding=0,
                             topPadding=0, bottomPadding=0)], pagesize=page_size, onPage=footer))
     story = []
     width = A4[0] - 2*margin
     for tag, value in parsed.blocks:
-        if tag == 'h2' and value == 'Supplier Summary and Actions':
+        if (tag == 'h2' and report['document']['metrics']['total_transactions']
+                and (value == 'Risk analysis and controls' or
+                     (value == 'Audit review activity and cases' and report['document']['evidence']['alerts']))):
             story.append(PageBreak())
         if tag in heading_styles:
             story.append(paragraph(value, heading_styles[tag]))
@@ -178,17 +184,52 @@ def build_business_pdf(report: dict) -> bytes:
                 ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
             ]))
             story.append(table)
-        elif tag in ('risk_chart', 'issues_chart'):
+        elif tag.endswith('_chart'):
             from app.services.daily_business_presentation import chart_values
-            values = chart_values(report['document'], 'issues' if tag == 'issues_chart' else 'risk')
-            chart = Drawing(width, 18*len(values)+8)
-            maximum = max([1, *values.values()])
+            from app.services.executive_report import distributions
+            kind = tag.removesuffix('_chart')
+            if kind == 'trend':
+                series = report['document'].get('risk_trend', [])
+                if len(series) < 2:
+                    continue
+                chart = Drawing(width, 110)
+                points = []
+                for index, row in enumerate(series):
+                    x = 32+(width-60)*index/(len(series)-1)
+                    y = 23+float(row['average_risk_score'])*.65
+                    points.extend([x,y])
+                    chart.add(Circle(x,y,2,fillColor=blue,strokeColor=None))
+                chart.add(PolyLine(points,strokeColor=blue,strokeWidth=1.5))
+                for value in (0,50,100):
+                    chart.add(String(0,23+value*.65,str(value),fontName='MemoVera',fontSize=7))
+                chart.add(String(32,5,series[0]['date'],fontName='MemoVera',fontSize=7))
+                chart.add(String(width-88,5,series[-1]['date'],fontName='MemoVera',fontSize=7))
+                story.extend([chart,Spacer(1,8)])
+                continue
+            values = chart_values(report['document'], kind) if kind in ('risk','issues') else distributions(report['document'])[kind]
+            values = {label: count for label,count in values.items() if count}
+            if not values:
+                continue
+            chart = Drawing(width, 105 if kind == 'risk' else 18*len(values)+8)
+            maximum = max(values.values())
+            palette = ['#087f79', '#d49a26', '#c73545', '#728395']
+            if kind == 'risk':
+                donut = Doughnut()
+                donut.x, donut.y, donut.width, donut.height = 18, 0, 105, 105
+                donut.data = list(values.values())
+                donut.innerRadiusFraction = .65
+                donut.labels = []
+                for index, name in enumerate(values):
+                    donut.slices[index].fillColor = colors.HexColor({'Low risk':'#16844a','Medium risk':'#d49a26','High risk':'#c73545'}.get(name,'#728395'))
+                    donut.slices[index].strokeColor = colors.white
+                chart.add(donut)
             for index, (label, count) in enumerate(values.items()):
-                y = 18*(len(values)-index-1)+8
-                chart.add(String(0, y, f'{label}: {count}', fontName='MemoVera', fontSize=9))
-                fill = {'Low risk': '#16844a', 'Medium risk': '#c47a11', 'High risk': '#c73545'}.get(label, '#0876b9')
-                chart.add(Rect(210, y-2, (width-235)*count/maximum, 10,
-                               fillColor=colors.HexColor(fill), strokeColor=None))
+                y = (85-18*index) if kind == 'risk' else 18*(len(values)-index-1)+8
+                x = 155 if kind == 'risk' else 0
+                chart.add(String(x, y, f'{label}: {count:,}', fontName='MemoVera', fontSize=8))
+                if kind != 'risk':
+                    chart.add(Rect(245, y-2, (width-260)*count/maximum, 10,
+                                   fillColor=colors.HexColor({'High':'#c73545','Medium':'#d49a26','Low':'#16844a','Reviewed':'#16844a','In progress':'#087f79','Outstanding':'#d49a26','Closed':'#16844a','Open':'#d49a26','Investigating':'#087f79'}.get(label,palette[index % len(palette)])), strokeColor=None))
             story.extend([chart, Spacer(1, 8)])
     doc.build(story)
     return output.getvalue()

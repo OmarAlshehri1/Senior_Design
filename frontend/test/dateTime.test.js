@@ -69,11 +69,11 @@ test('calendar and timestamp display is independent of the host/browser timezone
   }
 });
 
-test('UTC report dates and exact-day generation retain UTC boundaries across local midnight', () => {
+test('legacy UTC formatting stays stable while business calendar days use Riyadh boundaries', () => {
   assert.equal(formatUtcDate('2026-10-19T22:30:00Z'), '19 Oct 2026');
   assert.equal(formatUtcTimestamp('2026-10-19T22:30:00Z'), '19 Oct 2026, 22:30:00');
   assert.deepEqual(businessReportRequest({ day: '2026-10-19' }), {
-    data_context: 'UNVERIFIED', period_start: '2026-10-19T00:00:00.000Z', period_end: '2026-10-20T00:00:00.000Z',
+    data_context: 'UNVERIFIED', period_start: '2026-10-18T21:00:00.000Z', period_end: '2026-10-19T21:00:00.000Z',
   });
 });
 

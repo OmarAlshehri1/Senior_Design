@@ -4,7 +4,7 @@ import { formatUtcDate } from '../utils/dateTime.js';
 
 export const REPORT_TYPES = Object.freeze({
   BUSINESS: Object.freeze({ key: 'business', title: 'Business report', roles: Object.freeze(['ADMIN', 'SUPERVISOR']),
-    summary: 'Management memo of one UTC day: risk priorities, control findings and follow-up.', formats: Object.freeze(['pdf', 'xlsx', 'html']),
+    summary: 'Management report for selected Riyadh dates: risk priorities, control findings and follow-up.', formats: Object.freeze(['pdf', 'xlsx', 'html']),
     population: 'Application transactions' }),
   DAILY: Object.freeze({ key: 'daily', title: 'Daily audit summary', roles: Object.freeze(['ADMIN']),
     summary: 'Operational record of one UTC day: totals, alerts, rule violations and high-risk activity.', formats: Object.freeze(['xlsx']),

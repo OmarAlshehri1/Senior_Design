@@ -53,9 +53,21 @@ async def _call(function, **kwargs):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+def _presentation(report, view):
+    if view != 'summary' or not isinstance(report, dict):
+        return report
+    document = report.get('document')
+    if not isinstance(document, dict):
+        return report
+    # Explicit lightweight view. Full evidence remains immutable in storage and
+    # available through the default API view and every authorized export.
+    return {**report, 'document': {key: value for key, value in document.items() if key != 'evidence'},
+            'evidence_available': True}
+
+
 @router.post('', status_code=201)
-async def create_business_report(request: BusinessReportRequest, user: dict = Depends(get_current_user)):
-    return await _call(generate_business_report, actor_id=user['id'], **request.model_dump())
+async def create_business_report(request: BusinessReportRequest, view: Literal['full', 'summary'] = 'full', user: dict = Depends(get_current_user)):
+    return _presentation(await _call(generate_business_report, actor_id=user['id'], **request.model_dump()), view)
 
 
 @router.get('')
@@ -72,8 +84,8 @@ async def _report(report_id: UUID, user: dict):
 
 
 @router.get('/{report_id}')
-async def get_business_report(report_id: UUID, user: dict = Depends(get_current_user)):
-    return await _report(report_id, user)
+async def get_business_report(report_id: UUID, view: Literal['full', 'summary'] = 'full', user: dict = Depends(get_current_user)):
+    return _presentation(await _report(report_id, user), view)
 
 
 @router.get('/{report_id}/download')

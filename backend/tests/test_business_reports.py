@@ -109,16 +109,16 @@ def test_html_and_excel_keep_same_evidence_versions_dates_and_safe_text():
     for label in ['Risk overview', 'Issues identified', 'Management focus', 'Recommended actions', 'Follow-up status']:
         assert label in html
     assert 'Terms of Reference' not in html and 'Appendix D' not in html
-    assert '19 October 2026, 10:30 UTC' in html
-    assert '03 October 2026 (UTC)' in html
+    assert '19 October 2026, 13:30 Riyadh' in html
+    assert '03 Oct 2026, 03:00 Riyadh' in html
     assert 'not confirmed losses' in html
     book = load_workbook(BytesIO(service.build_business_workbook(saved)))
     assert book['Transactions']['D2'].value == 500
     assert book['Transactions']['E3'].value == 'USD'
     assert book['Transactions']['C2'].data_type == 's'
-    assert book['Rule Evidence']['B2'].value == 1
-    assert book['Cases']['H2'].value == '2026-10-19T00:00:00Z'
-    assert len(book['Risk Distribution']._charts) == 1
+    assert book['Control Detail']['B2'].value == 'Ghost Vendors'
+    assert book['Cases']['I2'].value.isoformat() == '2026-10-19T03:00:00'
+    assert len(book['Executive Summary']._charts) == 4
     assert saved == before
 
 
@@ -142,11 +142,11 @@ def test_generation_fetches_authorized_source_and_persists_document_once(monkeyp
     assert doc['evidence']['transactions'][0]['risk_score'] == 88
 
 
-def test_generation_rejects_non_daily_period_before_database_access(monkeypatch):
+def test_generation_rejects_reversed_period_before_database_access(monkeypatch):
     monkeypatch.setattr(service.identity, 'rpc', lambda *a, **k: pytest.fail('Unexpected database access'))
     with pytest.raises(ValueError):
         service.generate_business_report(actor_id='admin', period_start=datetime(2026,10,3,tzinfo=timezone.utc),
-                                         period_end=datetime(2026,10,5,tzinfo=timezone.utc))
+                                         period_end=datetime(2026,10,2,tzinfo=timezone.utc))
 
 
 @pytest.mark.parametrize('role,status', [('AUDITOR',403),('SUPERVISOR',200),('ADMIN',200)])

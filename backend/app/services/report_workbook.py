@@ -16,6 +16,17 @@ LIGHT = "F4F7FA"
 WHITE = "FFFFFF"
 
 
+# Reuse immutable style values across large workbooks. Constructing five style
+# objects per cell dominated export time without changing the presentation.
+_BODY_FONT = Font(name="Aptos", size=10, color=NAVY)
+_ROW_BORDER = Border(bottom=Side(style="hair", color="CFDCE7"))
+_ROW_ALIGNMENT = Alignment(vertical="center")
+_ROW_FILLS = (PatternFill("solid", fgColor=PALE), PatternFill("solid", fgColor=WHITE))
+_HEADER_FONT = Font(name="Aptos", bold=True, color=WHITE)
+_HEADER_FILL = PatternFill("solid", fgColor=BLUE)
+_HEADER_ALIGNMENT = Alignment(wrap_text=True, vertical="center")
+
+
 def _number(value: Any) -> int | float | None:
     if isinstance(value, bool) or value is None:
         return None
@@ -30,7 +41,7 @@ def _heading(sheet: Any, row: int, start: int, end: int, label: str) -> None:
     cell = sheet.cell(row, start, label)
     cell.fill = PatternFill("solid", fgColor=NAVY)
     cell.font = Font(name="Aptos", size=12, bold=True, color=WHITE)
-    cell.alignment = Alignment(vertical="center")
+    cell.alignment = _ROW_ALIGNMENT
     sheet.row_dimensions[row].height = 26
     for col in range(start + 1, end + 1):
         sheet.cell(row, col).fill = PatternFill("solid", fgColor=NAVY)
@@ -39,23 +50,23 @@ def _heading(sheet: Any, row: int, start: int, end: int, label: str) -> None:
 def _table_header(sheet: Any, row: int, labels: list[str], start: int = 1) -> None:
     for col, label in enumerate(labels, start):
         cell = sheet.cell(row, col, label)
-        cell.fill = PatternFill("solid", fgColor=BLUE)
-        cell.font = Font(name="Aptos", bold=True, color=WHITE)
-        cell.alignment = Alignment(wrap_text=True, vertical="center")
+        cell.fill = _HEADER_FILL
+        cell.font = _HEADER_FONT
+        cell.alignment = _HEADER_ALIGNMENT
     sheet.row_dimensions[row].height = 29
 
 
 def _table_row(sheet: Any, row: int, values: list[Any], start: int = 1) -> None:
     for col, value in enumerate(values, start):
         cell = sheet.cell(row, col, value)
-        if isinstance(value, str) and value.startswith("="):
+        if isinstance(value, str):
             cell.data_type = "s"
-        cell.fill = PatternFill("solid", fgColor=PALE if row % 2 == 0 else WHITE)
-        cell.font = Font(name="Aptos", size=10, color=NAVY)
-        cell.border = Border(bottom=Side(style="hair", color="CFDCE7"))
-        cell.alignment = Alignment(vertical="center")
+        cell.fill = _ROW_FILLS[row % 2]
+        cell.font = _BODY_FONT
+        cell.border = _ROW_BORDER
+        cell.alignment = _ROW_ALIGNMENT
         if isinstance(value, (int, float)):
-            cell.number_format = "#,##0.##"
+            cell.number_format = "#,##0" if isinstance(value, int) else "#,##0.00"
     sheet.row_dimensions[row].height = 23
 
 
@@ -66,7 +77,7 @@ def _metric(sheet: Any, row: int, col: int, label: str, value: Any) -> None:
     label_cell.font = Font(name="Aptos", size=10, color="49627A")
     value_cell = sheet.cell(row + 1, col, value if value is not None else "N/A")
     value_cell.font = Font(name="Aptos Display", size=23, bold=True, color=NAVY)
-    value_cell.number_format = "#,##0.##"
+    value_cell.number_format = "#,##0" if isinstance(value, int) else "#,##0.00"
     for r in range(row, row + 3):
         for c in range(col, col + 3):
             sheet.cell(r, c).fill = PatternFill("solid", fgColor=LIGHT)

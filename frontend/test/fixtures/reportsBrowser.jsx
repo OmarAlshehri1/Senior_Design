@@ -70,7 +70,7 @@ apiClient.get = async (path, options) => {
   if (path === '/transactions') return { items: [], total: 0, page: 1, page_size: 10 };
   if (path === '/transactions/filter-options') return { categories: [], risk_levels: [], rule_statuses: [], sorts: ['newest'] };
   if (path === '/reports/business') return { items: business, total: business.length, page: 1, page_size: 10 };
-  if (path.startsWith('/reports/business/')) { const id = path.split('/').pop(); const row = business.find((item) => item.id === id); return { ...row, document: reportDocument(row.period_start.slice(0, 10)) }; }
+  if (path.startsWith('/reports/business/')) { const id = path.split('/').pop(); const row = business.find((item) => item.id === id); return { ...row, document: { ...reportDocument(row.period_start.slice(0, 10)), period_start: row.period_start, period_end: row.period_end, ...(row.fixtureEmpty ? { metrics: { ...reportDocument('2026-11-01').metrics, total_transactions: 0, evaluated_transactions: 0, risk_distribution: {LOW:0,MEDIUM:0,HIGH:0} } } : {}), ...(row.fixtureLarge ? {metrics: {...reportDocument('2026-11-01').metrics,total_transactions:30000}} : {}) } }; }
   if (path === '/reports') { if (role !== 'ADMIN') throw Object.assign(new Error('Forbidden'), { status: 403 }); return { items: dailies, total: dailies.length, page: 1, page_size: 10 }; }
   if (path === '/reports/schedule') return { enabled: true };
   if (path === '/feed-review/sources') return { items: [{ id: 'company-riyadh', active: true }] };
@@ -91,7 +91,7 @@ apiClient.post = async (path, body) => {
   f.calls.push({ method: 'POST', path, body });
   if (f.hold.has(`post:${path}`)) await wait();
   if (f.fail.has(`post:${path}`)) throw Object.assign(new Error('Report storage is not configured.'), { status: 503 });
-  if (path === '/reports/business') { f.created += 1; return business[0]; }
+  if (path === '/reports/business') { f.created += 1; const row={...business[0],id:`6f1c2b0a-0000-4000-8000-${String(100+f.created).padStart(12,'0')}`,period_start:body.period_start,period_end:body.period_end,fixtureEmpty:new Date(new Date(body.period_start).getTime()+3*3600000).toISOString().startsWith('2026-01'),fixtureLarge:new Date(body.period_end)-new Date(body.period_start)>=28*86400000};business.unshift(row);return row; }
   if (path === '/reports/latest' || path === '/reports') return dailies[0];
   throw new Error(`Unexpected local POST: ${path}`);
 };

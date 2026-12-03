@@ -20,17 +20,16 @@ def test_summary_formats_preserve_currency_totals_scope_and_missing_scores():
     assert '1 of 2' in html
     assert '123456789012345678.01' in html
     payload, _ = build_summary_export(report, 'xlsx')
-    sheet = load_workbook(BytesIO(payload), data_only=False).active
-    values = {row[0].value: row[1].value for row in sheet.iter_rows()}
-    assert values['USD: recorded_amount'] == '123456789012345678.01'
-    assert values['EUR: recorded_amount'] == '20.02'
-    assert values['record_id'] == '=SUM(1,2)'
-    assert all(cell.data_type != 'f' for row in sheet.iter_rows() for cell in row)
+    book = load_workbook(BytesIO(payload), data_only=False)
+    assert book['Currency Summary']['D2'].value == '123456789012345678.01'
+    assert book['Currency Summary']['D3'].value == '20.02'
+    assert book['Transactions']['B2'].value == '=SUM(1,2)'
+    assert all(cell.data_type != 'f' for sheet in book for row in sheet.iter_rows() for cell in row)
     pdf, media = build_summary_export(report, 'pdf')
     assert pdf.startswith(b'%PDF-') and media == 'application/pdf'
 
 
-def test_summary_pdf_keeps_all_schedule_rows_and_exact_amounts_compactly():
+def test_summary_pdf_prioritizes_findings_and_excel_preserves_all_exact_rows():
     from pypdf import PdfReader
     report = {
         'as_of': '2026-10-24T18:54:06Z', 'source_id': '<SYNTHETIC>', 'scope': 'SOURCE',
@@ -54,12 +53,15 @@ def test_summary_pdf_keeps_all_schedule_rows_and_exact_amounts_compactly():
     pdf, _ = build_summary_export(report, 'pdf')
     reader = PdfReader(BytesIO(pdf))
     text = '\n'.join(page.extract_text() for page in reader.pages)
-    assert len(reader.pages) < 15
-    for row in report['schedule']:
-        assert row['id'] in text
-        assert row['record_id'] in text
+    assert len(reader.pages) <= 5
+    assert 'Showing 8 of 100 eligible findings' in text
+    book=load_workbook(BytesIO(build_summary_export(report,'xlsx')[0]))
+    assert book['Alerts'].max_row == 101
+    for index,row in enumerate(report['schedule'],2):
+        assert book['Transactions'].cell(index,1).value == row['id']
+        assert book['Transactions'].cell(index,2).value == row['record_id']
     for token in ('809324.9099999999911', '565128.2099999999901', '27181.3300000000001',
-                  '24 Oct 2026, 18:54:06 UTC', '100 of 100', 'In review', '<SYNTHETIC>'):
+                  '24 Oct 2026, 21:54 Riyadh', 'Population: 100', 'In review', '<SYNTHETIC>'):
         assert token in text
     assert 'Transaction ID / record' in reader.pages[-1].extract_text()
 
@@ -79,11 +81,13 @@ def test_department_exports_are_readable_exact_and_do_not_execute_imported_label
                             'amount': '123456789012345678.01', 'currency': 'USD'}], 'schedule_limit': 100}
     payload, _ = build_summary_export(report, 'xlsx')
     workbook = load_workbook(BytesIO(payload), data_only=False)
-    assert workbook.sheetnames == ['Feed summary', 'Departments', 'Transactions']
+    assert workbook.sheetnames[0] == 'Executive Summary'
+    assert {'Departments','Transactions','Control Violations','Audit Reviews','Alerts'} <= set(workbook.sheetnames)
     assert workbook['Departments']['A2'].value == '=HYPERLINK("unsafe")'
     assert workbook['Departments']['F2'].value == '123456789012345678.01'
     assert workbook['Transactions']['C2'].value == 'Uncategorized'
     assert workbook['Departments'].freeze_panes == 'A2'
+    assert all(not sheet.auto_filter.ref for sheet in workbook if sheet.tables), 'Table filters must not overlap a worksheet AutoFilter'
     assert all(cell.data_type != 'f' for sheet in workbook for row in sheet for cell in row)
     pdf, _ = build_summary_export(report, 'pdf')
     text = '\n'.join(page.extract_text() for page in PdfReader(BytesIO(pdf)).pages)

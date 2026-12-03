@@ -300,7 +300,7 @@ def test_worker_flags_and_safe_context_failure(monkeypatch):
     def rpc(name,payload):
         calls.append((name,deepcopy(payload)))
         if name=="prepare_feed_audits":return 1
-        if name=="claim_feed_audit":return queue.pop(0) if queue else None
+        if name=="claim_feed_work":return queue.pop(0) if queue else None
         if name=="finish_feed_audit":return True
         if name=="release_feed_audit":return None
         raise AssertionError(name)

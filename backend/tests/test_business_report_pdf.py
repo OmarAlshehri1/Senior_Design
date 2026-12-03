@@ -34,7 +34,7 @@ def test_pdf_contains_plain_summary_and_safe_literal_text_without_technical_sche
             if value is not None:
                 assert normalize(value) in normalize(text), (tag, value)
     assert '<script>alert(1)</script>' in normalize(text)
-    assert len(reader.pages) == 2
+    assert 3 <= len(reader.pages) <= 5
     assert float(reader.pages[0].mediabox.width) < float(reader.pages[0].mediabox.height)
     assert all(float(p.mediabox.width) < float(p.mediabox.height) for p in reader.pages)
     assert 'Appendix' not in text and 'Terms of Reference' not in text
@@ -44,7 +44,7 @@ def test_pdf_contains_plain_summary_and_safe_literal_text_without_technical_sche
     assert saved == before
 
 
-def test_large_supplier_summary_continues_without_losing_rows():
+def test_large_report_prioritizes_findings_and_discloses_complete_excel_detail():
     saved = report()
     transaction = saved['document']['evidence']['transactions'][0]
     transaction['rule_results'][0]['detail'] = ('Long recorded evidence requiring safe page splitting. ' * 150) + 'END-OF-LONG-EVIDENCE'
@@ -53,10 +53,15 @@ def test_large_supplier_summary_continues_without_losing_rows():
     saved['document'] = build_document(data, recipient='Management', sender='System', data_context='DEMONSTRATION')
     reader = PdfReader(BytesIO(build_business_pdf(saved)))
     text = normalize(''.join(p.extract_text() for p in reader.pages))
-    for index in range(60):
-        assert f'Supplier-{index:04}' in text
+    assert len(reader.pages) <= 5
+    assert 'Showing8of60eligibletransactions' in text
+    assert 'All60areavailableinthedetailedExcelexport' in text
+    assert sum(f'Supplier-{index:04}' in text for index in range(60)) == 8
     assert 'END-OF-LONG-EVIDENCE' not in text
-    assert text.count('SupplierTransactionsTotalvalueHighrisk') > 1
+    from openpyxl import load_workbook
+    book = load_workbook(BytesIO(__import__('app.services.business_reports', fromlist=['build_business_workbook']).build_business_workbook(saved)))
+    assert book['Significant Findings'].max_row == 61
+    assert book['Transactions'].max_row == 61
 
 
 def test_empty_period_pdf_explains_no_results_without_appendices():

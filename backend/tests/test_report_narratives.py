@@ -242,7 +242,8 @@ def test_provider_errors_are_generic_and_do_not_stop_report(monkeypatch,status,e
     assert 'Commentary failure code' not in html and code not in html
     assert 'gemini-3.8-flash' not in html
     book = load_workbook(BytesIO(business_reports.build_business_workbook(saved)))
-    assert ('Commentary failure_code', code) in list(book['Memorandum'].values)
+    assert code not in [c.value for sheet in book for row in sheet for c in row]
+    assert book['Findings and Actions'].max_row > 1
 
 
 @pytest.mark.parametrize('temporary_status',[502,503,504])
@@ -270,7 +271,7 @@ def test_transient_errors_retry_with_backoff_and_save_only_final_narrative(monke
     assert 'failure_code' not in saved['document']['narrative']
     rendered = dict(saved, created_at='2026-10-19T10:31:00Z')
     book = load_workbook(BytesIO(business_reports.build_business_workbook(rendered)))
-    assert ('Commentary attempts', 3) in list(book['Memorandum'].values)
+    assert 'Commentary attempts' not in [c.value for sheet in book for row in sheet for c in row]
 
 
 def test_provider_retry_after_is_respected_or_retry_is_skipped(monkeypatch):
@@ -310,7 +311,7 @@ def test_saved_commentary_is_retained_in_excel_without_regeneration(monkeypatch)
     text = enriched['findings'][0]['analysis']['interpretation']
     assert text not in html
     book = load_workbook(BytesIO(business_reports.build_business_workbook(saved)))
-    assert text in [row[1] for row in book['Memorandum'].iter_rows(values_only=True)]
+    assert text in [row[1] for row in book['Findings and Actions'].iter_rows(values_only=True)]
 
 
 def test_generation_persists_the_accepted_narrative_once_and_preserves_base_document(monkeypatch):

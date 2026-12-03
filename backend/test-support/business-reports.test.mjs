@@ -70,6 +70,24 @@ test('source restricts cohorts, scoped workflow evidence, period boundaries and 
   await assert.rejects(source(ids.admin,'2026-10-03T01:00:00Z'),/UTC midnight/);
 });
 
+test('report ownership is scoped and never invents review outcomes',async()=>{
+  const before=await source(ids.supervisorA);
+  assert.equal(before.alerts[0].assigned_auditor,'auditor');
+  assert.equal(before.alerts[0].reviewer_name,null);
+  assert.equal(before.alerts[0].review_outcome,null);
+  assert.equal(before.cases[0].assigned_auditor,'auditor');
+  const alert=before.alerts[0].id;
+  await db.query("insert into public.review_records(resource_type,resource_id,transaction_id,alert_id,actor_id,actor_name,actor_role,action,note) values('ALERT',$1,'A',$1,$2,'Snapshot Reviewer','ADMIN','REVIEWED','Checked evidence; this note is not an outcome')",[alert,ids.admin]);
+  await db.query("update public.alerts set status='REVIEWED',reviewed_at=clock_timestamp() where id=$1",[alert]);
+  const after=await source(ids.supervisorA);
+  assert.equal(after.alerts[0].reviewer_name,'Snapshot Reviewer');
+  assert.equal(after.alerts[0].review_outcome,null);
+  assert.equal((await source(ids.supervisorB)).alerts.some(a=>a.id===alert),false);
+  await db.query("insert into public.review_records(resource_type,resource_id,transaction_id,alert_id,actor_id,actor_name,actor_role,action) values('ALERT',$1,'A',$1,$2,'Reopened Reviewer','ADMIN','REOPENED')",[alert,ids.admin]);
+  assert.equal((await source(ids.supervisorA)).alerts[0].reviewer_name,null);
+  await db.query("update public.alerts set status='ACTIVE',reviewed_at=null where id=$1",[alert]);
+});
+
 test('saved revisions are immutable, append-only and list/read enforce current scope',async()=>{
   const aDoc = document(await source(ids.supervisorA));
   const first = await save(ids.supervisorA,aDoc);
@@ -124,5 +142,23 @@ test('UTC day boundaries remain 24 hours when the database timezone crosses DST'
     const saved = await save(ids.admin,document(s));
     assert.equal(new Date(saved.period_end)-new Date(saved.period_start),86400000);
   } finally { await db.exec("set timezone='UTC'"); }
+});
+test('Riyadh ranges filter exact instants, preserve scope, save and reopen without changing legacy days',async()=>{
+ const ranged=(actor,start,end)=>rpc('select public.get_business_report_range_source($1,$2,$3) value',[actor,start,end]);
+ const full=await ranged(ids.admin,'2026-10-03T00:00:00+03:00','2026-10-05T00:00:00+03:00');
+ assert.equal(full.transactions.length,5);
+ assert.equal(new Date(full.period_start).toISOString(),'2026-10-02T21:00:00.000Z');
+ assert.equal(new Date(full.period_end).toISOString(),'2026-10-04T21:00:00.000Z');
+ const custom=await ranged(ids.admin,'2026-10-03T15:00:00+03:00','2026-10-03T16:00:00+03:00');
+ assert.deepEqual(custom.transactions.map(t=>t.id),['A']);
+ const team=await ranged(ids.supervisorA,'2026-10-03T00:00:00+03:00','2026-10-05T00:00:00+03:00');
+ assert.deepEqual(team.transactions.map(t=>t.id),['A','CASE-ONLY']);
+ const saved=await save(ids.admin,document(full));
+ assert.equal((await read(ids.admin,saved.id)).document.period_start,full.period_start);
+ assert.equal(await read(ids.supervisorB,saved.id),null);
+ await assert.rejects(ranged(ids.auditor,full.period_start,full.period_end),/denied/);
+ await assert.rejects(ranged(ids.admin,'2099-01-01','2099-01-02'),/Future/);
+ await assert.rejects(ranged(ids.admin,'2026-11-02','2026-11-01'),/Invalid/);
+ await assert.rejects(source(ids.admin,'2026-10-03T01:00:00Z'),/UTC midnight/);
 });
 after(async()=>{await db.close();});

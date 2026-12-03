@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 import time
 from typing import Any
 
@@ -1374,43 +1375,21 @@ def enrich_transaction_rows(payload: list[dict[str, Any]]) -> list[dict[str, Any
     # Avoid context lookups and runtime fallback evaluation for pending jobs.
     transaction_ids = [identifier for identifier in transaction_ids
                        if processing_statuses.get(identifier) not in {"PENDING", "PROCESSING"}]
-    persisted_evaluations = (
-        get_latest_transaction_evaluations(
-            transaction_ids
-        )
-    )
-
-    persisted_anomaly_scores = (
-        get_latest_transaction_anomaly_scores(
-            transaction_ids
-        )
-    )
-
-    persisted_risk_scores = (
-        get_latest_transaction_risk_scores(
-            transaction_ids
-        )
-    )
-
-    persisted_explanations = (
-        get_latest_transaction_explanations(
-            transaction_ids
-        )
-    )
-
-    duplicate_counts = get_duplicate_payment_counts(
-        transaction_ids
-    )
-
-    invoice_splitting_contexts = (
-        get_invoice_splitting_contexts(
-            transaction_ids
-        )
-    )
-
-    ghost_vendor_contexts = get_ghost_vendor_contexts(
-        transaction_ids
-    )
+    # Independent snapshot reads operate only on this authorized page. No cache
+    # or mutable client crosses users; exceptions propagate to the request.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        readers = [get_latest_transaction_evaluations, get_latest_transaction_anomaly_scores,
+                   get_latest_transaction_risk_scores, get_latest_transaction_explanations]
+        futures = [pool.submit(reader, transaction_ids) for reader in readers] if transaction_ids else []
+        snapshots = [future.result() for future in futures] if futures else [{}, {}, {}, {}]
+        persisted_evaluations, persisted_anomaly_scores, persisted_risk_scores, persisted_explanations = snapshots
+        # Saved rule results already include the authoritative context. Only
+        # legacy records without a saved evaluation need fallback context.
+        fallback_ids = [identifier for identifier in transaction_ids if identifier not in persisted_evaluations]
+        readers = [get_duplicate_payment_counts, get_invoice_splitting_contexts, get_ghost_vendor_contexts]
+        futures = [pool.submit(reader, fallback_ids) for reader in readers] if fallback_ids else []
+        contexts = [future.result() for future in futures] if futures else [{}, {}, {}]
+        duplicate_counts, invoice_splitting_contexts, ghost_vendor_contexts = contexts
 
     transactions: list[dict[str, Any]] = []
 

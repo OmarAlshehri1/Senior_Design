@@ -20,7 +20,7 @@ test('local browser: reports by role, generation, failures, exports, history, fe
     for (const width of [1920, 1440, 1024, 768, 430, 390]) {
       await cdp('Emulation.setDeviceMetricsOverride', { width, height: width < 768 ? 844 : 1000, deviceScaleFactor: 1, mobile: width < 768 });
       await settle(); await pause(260);
-      assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `${stage}: overflow at ${width}`);
+      assert.ok(await evaluate(`document.documentElement.scrollWidth <= ${width}`), `${stage}: overflow at ${width}`);
       if (width < 768) {
         const short = await evaluate("[...document.querySelectorAll('main button, main a.btn, main .report-type')].filter(el => el.checkVisibility() && el.getBoundingClientRect().height < 44).map(el => el.textContent.trim().slice(0, 40))");
         assert.deepEqual(short, [], `${stage}: touch targets at ${width}`);
@@ -70,26 +70,26 @@ test('local browser: reports by role, generation, failures, exports, history, fe
 
     // Reopen a saved report from history.
     await evaluate("[...document.querySelectorAll('.report-library-item')][1].click()");
-    await waitFor("document.querySelector('#report-view-heading')?.textContent === '28 Nov 2026'");
+    await waitFor("document.querySelector('#report-view-heading')?.textContent.includes('28 Nov 2026')");
     await waitFor("document.querySelector('.report-document')");
 
     // Generation: restrained pending state, then the new report; failure is explicit.
+    await evaluate("(() => { for (const name of ['fromDate','toDate']) { const input=document.querySelector(`[name=${name}]`); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'2026-11-29'); input.dispatchEvent(new Event('input',{bubbles:true})); } })()");
     await evaluate("window.fixture.hold.add('post:/reports/business')");
-    await clickText('Generate report');
+    await clickText('Generate Report');
     await waitFor("document.body.innerText.includes('Generating report…')");
     await evaluate("window.fixture.hold.clear(); window.fixture.release()");
-    await waitFor("!document.body.innerText.includes('Generating report…') && document.querySelector('#report-view-heading')?.textContent === '29 Nov 2026'");
+    await waitFor("!document.body.innerText.includes('Generating report…') && document.querySelector('#report-view-heading')?.textContent.includes('29 Nov 2026')");
     assert.equal(await evaluate('window.fixture.created'), 1);
     assert.equal(await evaluate("window.fixture.calls.find(c => c.method === 'POST' && c.path === '/reports/business').body.use_gemini"), false);
     await evaluate("window.fixture.fail.add('post:/reports/business')");
-    await evaluate("document.querySelectorAll('.report-radio input')[1].click()");
     await waitFor("document.querySelector('.report-generator-form input[type=date]')");
-    await evaluate("(() => { const input = document.querySelector('.report-generator-form input[type=date]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '2026-11-20'); input.dispatchEvent(new Event('input', { bubbles: true })); })()");
-    await clickText('Generate report');
+    await evaluate("(() => { for (const input of document.querySelectorAll('.report-generator-form input[type=date]')) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '2026-11-20'); input.dispatchEvent(new Event('input', { bubbles: true })); } })()");
+    await clickText('Generate Report');
     await waitFor("document.body.innerText.includes('could not be generated')");
     const failedPost = await evaluate("window.fixture.calls.filter(c => c.method === 'POST' && c.path === '/reports/business').at(-1).body");
-    assert.equal(failedPost.period_start, '2026-11-20T00:00:00.000Z');
-    assert.equal(failedPost.period_end, '2026-11-21T00:00:00.000Z');
+    assert.equal(failedPost.period_start, '2026-11-19T21:00:00.000Z');
+    assert.equal(failedPost.period_end, '2026-11-20T21:00:00.000Z');
     assert.match(await text(), /29 Nov 2026/, 'a failed generation keeps the open report');
     await evaluate("window.fixture.fail.clear()");
 
@@ -126,15 +126,14 @@ test('local browser: reports by role, generation, failures, exports, history, fe
     assert.match(feed, /Showing the largest 100 of 132/);
     assert.match(feed, /Schedule truncated/);
     assert.equal(await evaluate("document.querySelectorAll('.feed-summary table[aria-label=\"Summary departments\"] tbody tr').length"), 10);
-    await evaluate("document.querySelectorAll('.feed-summary .report-radio input')[1].click()");
     await waitFor("document.querySelectorAll('.feed-summary-filters input[type=date]').length === 2");
     await evaluate("(() => { const [from, to] = document.querySelectorAll('.feed-summary-filters input[type=date]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(from, '2026-11-01'); from.dispatchEvent(new Event('input', { bubbles: true })); set.call(to, '2026-11-30'); to.dispatchEvent(new Event('input', { bubbles: true })); })()");
-    await clickText('Update summary');
-    await waitFor("window.fixture.calls.some(c => c.path === '/feed-review/summary' && c.query?.period_end === '2026-12-01T00:00:00.000Z')");
+    await clickText('Generate Report');
+    await waitFor("window.fixture.calls.some(c => c.path === '/feed-review/summary' && c.query?.period_end === '2026-11-30T21:00:00.000Z')");
     await waitFor("document.querySelector('.feed-summary-meta')?.innerText.includes('1 Nov 2026 – 30 Nov 2026')");
     await clickText('Download PDF');
     await waitFor("window.fixture.downloads.some(name => name === 'Feed-Summary-company-riyadh.pdf')");
-    assert.equal(await evaluate("window.fixture.calls.filter(c => c.path === '/feed-review/summary/download').at(-1).query.period_start"), '2026-11-01T00:00:00.000Z');
+    assert.equal(await evaluate("window.fixture.calls.filter(c => c.path === '/feed-review/summary/download').at(-1).query.period_start"), '2026-10-31T21:00:00.000Z');
     await evaluate("window.fixture.fail.add('file:html')");
     await clickText('Download HTML');
     await waitFor("document.body.innerText.includes('HTML download failed')");

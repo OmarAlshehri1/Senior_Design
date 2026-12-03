@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { businessReportRequest, createBusinessReportsService } from '../src/services/businessReportsService.js';
 
-test('business reports choose latest scope day or an exact UTC day without timezone drift', () => {
+test('business reports choose latest scope day or an exact Riyadh day without timezone drift', () => {
   assert.deepEqual(businessReportRequest(), { data_context: 'UNVERIFIED' });
   assert.deepEqual(businessReportRequest({ day: '2026-10-03', recipient: ' Management ', dataContext: 'DEMONSTRATION' }), {
     data_context: 'DEMONSTRATION', recipient: 'Management',
-    period_start: '2026-10-03T00:00:00.000Z', period_end: '2026-10-04T00:00:00.000Z',
+    period_start: '2026-10-02T21:00:00.000Z', period_end: '2026-10-03T21:00:00.000Z',
   });
-  assert.throws(() => businessReportRequest({ day: '2026-02-30' }), /valid UTC day/);
+  assert.throws(() => businessReportRequest({ day: '2026-02-30' }), /valid From Date/);
   assert.equal(businessReportRequest({ useGemini: false }).use_gemini, false);
   assert.equal(businessReportRequest({ useGemini: true }).use_gemini, true);
 });

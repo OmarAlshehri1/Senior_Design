@@ -1,9 +1,11 @@
+import ReportPeriodFields from '../reports/ReportPeriodFields.jsx';
+import { initialReportPeriod, reportPeriodRequest, reportPeriodLabel } from '../reports/reportPeriod.js';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../services/apiClient.js';
 import { Badge } from '../components/ui/Layout.jsx';
 import { DownloadIcon } from '../components/icons.jsx';
 import DateTime from '../components/DateTime.jsx';
-import { feedScopeLabel, FORMAT_LABELS, formatMoney, inclusiveDaysToUtcRange, saveBlob, utcRangeToInclusiveDays } from '../reports/reportModels.js';
+import { feedScopeLabel, FORMAT_LABELS, formatMoney, saveBlob } from '../reports/reportModels.js';
 import '../reports/reports.css';
 
 const RULE_NAMES = Object.freeze({ segregation_of_duties: 'Segregation of Duties', approval_limits: 'Approval Limits', duplicate_payment: 'Duplicate Payments', invoice_splitting: 'Invoice Splitting', ghost_vendors: 'Ghost Vendors' });
@@ -21,9 +23,7 @@ const count = (value) => (Number.isFinite(value) ? value.toLocaleString('en-US')
 export default function FeedSummary({ source, compactHeader = false }) {
   const [teams, setTeams] = useState([]);
   const [team, setTeam] = useState('');
-  const [mode, setMode] = useState('all');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [period, setPeriod] = useState(initialReportPeriod);
   const [report, setReport] = useState(null);
   const [filters, setFilters] = useState(null);
   const [error, setError] = useState('');
@@ -32,7 +32,7 @@ export default function FeedSummary({ source, compactHeader = false }) {
   const [downloadError, setDownloadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [allDepartments, setAllDepartments] = useState(false);
-  const [request, setRequest] = useState({ query: { source_id: source } });
+  const [request, setRequest] = useState(() => ({ query: { source_id: source, ...reportPeriodRequest(initialReportPeriod()) } }));
   useEffect(() => {
     let active = true;
     setLoading(true); setError('');
@@ -51,10 +51,11 @@ export default function FeedSummary({ source, compactHeader = false }) {
   }, [source]);
   function update(event) {
     event.preventDefault();
-    const period = mode === 'range' ? inclusiveDaysToUtcRange(from, to) : { ok: true, range: null };
-    if (!period.ok) { setFormError(period.error); return; }
-    setFormError('');
-    setRequest({ query: { source_id: source, team_id: team || undefined, ...period.range } });
+    try {
+      const range = reportPeriodRequest(period);
+      setFormError('');
+      setRequest({ query: { source_id: source, team_id: team || undefined, ...range } });
+    } catch (error) { setFormError(error.message); }
   }
   async function download(format) {
     if (downloading || !filters) return;
@@ -63,7 +64,7 @@ export default function FeedSummary({ source, compactHeader = false }) {
     catch (err) { setDownloadError(`${FORMAT_LABELS[format]} download failed: ${err.message}`); }
     finally { setDownloading(null); }
   }
-  const days = report ? utcRangeToInclusiveDays(report.period_start, report.period_end) : null;
+  const periodLabel = report ? reportPeriodLabel(report.period_start, report.period_end) : null;
   const teamName = report?.team_id ? teams.find((item) => item.id === report.team_id)?.name ?? 'Selected team' : null;
   const extraCounts = report ? Object.entries(report.counts ?? {}).filter(([key]) => !KNOWN.has(key)) : [];
 
@@ -87,16 +88,8 @@ export default function FeedSummary({ source, compactHeader = false }) {
       <label className="field"><span className="field-label">Team</span>
         <select value={team} onChange={(event) => setTeam(event.target.value)}><option value="">Default scope for my role</option>
           {teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <fieldset className="report-period-choice is-inline">
-        <legend>Arrival period</legend>
-        <label className="report-radio"><input type="radio" name="feed-period" checked={mode === 'all'} onChange={() => setMode('all')} /><span>All arrivals</span></label>
-        <label className="report-radio"><input type="radio" name="feed-period" checked={mode === 'range'} onChange={() => setMode('range')} /><span>Date range</span></label>
-      </fieldset>
-      {mode === 'range' && <>
-        <label className="field"><span className="field-label">From</span><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
-        <label className="field"><span className="field-label">To (included)</span><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
-      </>}
-      <button className="btn btn-secondary" type="submit" disabled={loading}>{loading && report ? 'Updating…' : 'Update summary'}</button>
+      <ReportPeriodFields value={period} onChange={setPeriod} disabled={loading} />
+      <button className="btn btn-primary" type="submit" disabled={loading}>{loading && report ? 'Generating…' : 'Generate Report'}</button>
     </form>
     {formError && <p role="alert" className="inline-alert">{formError}</p>}
     {downloadError && <p role="alert" className="inline-alert">{downloadError}</p>}
@@ -109,7 +102,7 @@ export default function FeedSummary({ source, compactHeader = false }) {
     {report && <details className="report-full"><summary>View full report</summary><div className={`feed-summary-body${loading ? ' is-refreshing' : ''}`}>
       <dl className="feed-summary-meta">
         <div><dt>Scope</dt><dd><Badge tone="info">{feedScopeLabel(report.scope)}</Badge>{teamName && <span>{teamName}</span>}</dd></div>
-        <div><dt>Arrival period (UTC)</dt><dd>{days ? `${days.from} – ${days.to}` : 'All arrivals'}</dd></div>
+        <div><dt>Arrival period (Riyadh)</dt><dd>{periodLabel}</dd></div>
         <div><dt>As of</dt><dd><DateTime value={report.as_of} /></dd></div>
       </dl>
 
