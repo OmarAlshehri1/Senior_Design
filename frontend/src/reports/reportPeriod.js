@@ -35,3 +35,19 @@ export function reportPeriodLabel(start, end) {
   if (fullDays) return riyadhToday(first) === riyadhToday(inclusiveLast) ? day.format(first) : `${day.format(first)} – ${day.format(inclusiveLast)}`;
   return `${day.format(first)}, ${clock.format(first)} – ${day.format(last)}, ${clock.format(last)}`;
 }
+
+// Compact library labels preserve the exact saved interval; never substitute
+// today's timezone/day or hide clock precision from historical UTC-day reports.
+export function savedReportPeriodLabel(start, end) {
+  if (!start || !end) return 'Period unavailable';
+  const first = new Date(start), last = new Date(end);
+  if (!Number.isFinite(first.getTime()) || !Number.isFinite(last.getTime()) || last <= first) return 'Period unavailable';
+  const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', day: 'numeric', month: 'short', year: 'numeric' });
+  const fullDays = [first, last].every((date) => clock.format(date) === '00:00:00' && date.getUTCMilliseconds() === 0);
+  if (fullDays) return day.formatRange(first, new Date(last.getTime() - 1));
+  const sameDay = riyadhToday(first) === riyadhToday(last);
+  const showSeconds = [first, last].some((date) => date.getUTCSeconds() || date.getUTCMilliseconds());
+  const time = (date) => clock.format(date).slice(0, showSeconds ? 8 : 5) + (date.getUTCMilliseconds() ? `.${String(date.getUTCMilliseconds()).padStart(3, '0')}` : '');
+  return sameDay ? `${day.format(first)}, ${time(first)}–${time(last)}` : `${day.format(first)}, ${time(first)} – ${day.format(last)}, ${time(last)}`;
+}

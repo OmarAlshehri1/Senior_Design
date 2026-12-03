@@ -33,7 +33,7 @@ async function loadRecords(sourceId, signal) {
   const first = await apiClient.get('/feed-review/transactions', { query: { source_id: sourceId, page: 1, page_size: PAGE }, signal });
   const total = Number.isSafeInteger(first?.total) ? first.total : 0;
   const items = Array.isArray(first?.items) ? [...first.items] : [];
-  if (total > UPLOADED_DETAIL_LIMIT) return { total, rows: null };
+  if (total > UPLOADED_DETAIL_LIMIT) return { total, rows: items, complete: false };
   const pages = Math.ceil(total / PAGE);
   for (let page = 2; page <= pages; page += 4) {
     const batch = await Promise.all(Array.from({ length: Math.min(4, pages - page + 1) }, (_, offset) =>
@@ -42,7 +42,7 @@ async function loadRecords(sourceId, signal) {
   }
   // A record shifting between pages while the file is still processing is counted once.
   const seen = new Set();
-  return { total, rows: items.filter((row) => row && typeof row.id === 'string' && !seen.has(row.id) && seen.add(row.id)) };
+  return { total, complete: true, rows: items.filter((row) => row && typeof row.id === 'string' && !seen.has(row.id) && seen.add(row.id)) };
 }
 
 // Same structure as the connected Dashboard: KPIs, the combined Risk
@@ -61,7 +61,7 @@ export default function UploadedDashboard({ sourceId }) {
     { requestKey: sourceId, refreshKey: dataRevision, errorMessage: 'Review items could not be loaded.' });
 
   const model = useMemo(() => (summary.data ? uploadedSummaryModel(summary.data) : null), [summary.data]);
-  const detail = useMemo(() => (records.data?.rows ? uploadedRiskModel(records.data.rows) : null), [records.data]);
+  const detail = useMemo(() => (records.data?.complete && records.data.rows ? uploadedRiskModel(records.data.rows) : null), [records.data]);
   const recent = useMemo(() => adaptFeedPage({ items: (records.data?.rows ?? []).slice(0, 6) }).items, [records.data]);
   const reviewItems = useMemo(() => (Array.isArray(review.data?.items) ? review.data.items.map(adaptFeedTransaction).filter(Boolean) : []), [review.data]);
   const reviewTotal = Number.isSafeInteger(review.data?.total) ? review.data.total : null;
@@ -75,9 +75,7 @@ export default function UploadedDashboard({ sourceId }) {
     highRiskTransactions: riskCounts?.high ?? null,
     activeAlerts: model?.attention ?? reviewTotal,
   };
-  const coverage = coverageModel(detail?.coverage ?? (model ? {
-    totalTransactions: model.total, fullyEvaluated: model.scored ?? 0, partiallyEvaluated: model.unscored ?? 0, notEvaluated: model.notProcessed ?? 0,
-  } : null));
+  const coverage = coverageModel(detail?.coverage ?? null);
   const refresh = () => { records.retry(); review.retry(); if (manager) summary.retry(); };
 
   const header = <PageHeader eyebrow={manager ? 'Continuous audit overview' : 'Assigned audit overview'} title="Dashboard"
@@ -124,7 +122,9 @@ export default function UploadedDashboard({ sourceId }) {
     {summary.data === null && summary.status === 'error' && records.data === null
       ? <div className="dash-card"><SectionError title="Uploaded data unavailable" error={summary.error} onRetry={refresh} /></div>
       : <SummaryCards assigned={!manager} summary={kpiSummary} riskCounts={riskCounts} loading={loading}
-        labels={{ alerts: 'Needs review', alertsHint: 'Flagged records awaiting review' }} />}
+        labels={{ alerts: 'Needs review', alertsHint: 'Flagged records awaiting review', evaluated: 'Processed',
+          evaluatedHint: model?.processedPercent != null ? `${model.processedPercent}% processed` : 'Saved processing results',
+          highHint: !detail && records.data ? 'See Transactions for saved risk results' : undefined }} />}
     <RefreshNotice error={summary.refreshError || records.refreshError} onRetry={refresh} />
     <div className={`dash-grid is-compact${manager ? '' : ' is-assigned'}`}>
       {distribution}

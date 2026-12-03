@@ -74,7 +74,7 @@ apiClient.get = async (path, options = {}) => {
   if (path === '/feed-review/sources') return { items: [{ id: SOURCE, active: true }] };
   if (path === '/feed-review/summary') return role === 'AUDITOR' ? fail(403, 'FORBIDDEN') : (f.uploadedSummary ?? summary);
   if (path.startsWith('/feed-review/transactions/')) return { ...feedRow(0), invoice_number: 'ACME-INV-1000', coverage: { evaluated: 5, total: 5 } };
-  if (path === '/feed-review/transactions') return { items: [0, 1, 2].map(feedRow), total: 1240, page: 1, page_size: 25 };
+  if (path === '/feed-review/transactions') return { items: [0, 1, 2].map(feedRow), total: f.uploadedTotal ?? 1240, page: 1, page_size: 25 };
   if (path === '/feed-review/exceptions') return { items: [0].map((i) => ({ ...feedRow(i), review: { status: 'OPEN', version: 0 }, rules: [] })), total: 127, page: 1, page_size: 25 };
   if (path === '/feed-review/exception-teams') return { items: [] };
   if (path === '/teams') return [{ id: 'team-1', name: 'Team One', supervisor_id: 'sup' }];

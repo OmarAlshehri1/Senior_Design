@@ -1,3 +1,4 @@
+from tests.workbook_helpers import schedule
 from datetime import datetime, timezone
 from io import BytesIO
 from openpyxl import load_workbook
@@ -33,7 +34,7 @@ def test_range_generation_passes_exact_instants_and_all_exports_show_riyadh(monk
     html=business_reports.render_business_html(saved)
     assert '01 Nov 2026, 09:30 Riyadh' in html and '30 Nov 2026, 17:00 Riyadh' in html
     book=load_workbook(BytesIO(business_reports.build_business_workbook(saved)))
-    assert '01 Nov 2026, 09:30 Riyadh' in book['Executive Summary']['A3'].value
+    assert '01 Nov 2026, 09:30 Riyadh' in book['Dashboard']['B3'].value
 
 
 def test_summary_view_is_explicit_omits_only_evidence_and_preserves_full_export_source(monkeypatch):
@@ -61,4 +62,4 @@ def test_risk_trend_uses_riyadh_transaction_dates_and_only_recorded_scores():
     assert doc['risk_trend']==[{'date':'2026-11-01','transactions':1,'average_risk_score':'88.00'},
         {'date':'2026-11-02','transactions':1,'average_risk_score':'60.00'}]
     book=load_workbook(BytesIO(business_reports.build_business_workbook({'id':REPORT_ID,'document':doc})))
-    assert len(book['Risk Analysis']._charts)==1
+    assert any(type(c).__name__=='LineChart' for c in book['Risk Analysis']._charts)

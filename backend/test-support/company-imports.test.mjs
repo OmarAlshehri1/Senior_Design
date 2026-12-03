@@ -95,6 +95,16 @@ test('company imports atomically pin mappings, enforce scope, deduplicate and ex
     assert.equal((await rpc('confirm_company_import', [admin, 'A', bulk, revision, null])).inserted, 50000);
     const jobs = await db.query('select count(*)::int n from ingestion_jobs');
     assert.equal(jobs.rows[0].n, 50002);
+    // This worker was already polled before the bulk insert. Its cached
+    // empty/small-queue plan must not make the next lease scan the whole backlog.
+    await db.exec("set statement_timeout='5s'");
+    const nextClaim = await rpc('claim_ingestion_validation', []);
+    assert.ok(nextClaim.receipt_id && nextClaim.lease_token);
+    const claimed = (await db.query('select status,attempts,lease_token from ingestion_jobs where receipt_id=$1', [nextClaim.receipt_id])).rows[0];
+    assert.equal(claimed.status, 'VALIDATING');
+    assert.equal(claimed.lease_token, nextClaim.lease_token);
+    assert.equal(claimed.attempts, 1);
+    await db.exec('reset statement_timeout');
     console.log(JSON.stringify({ check: 'bulk_atomic_import', rows: 50000,
       confirmation_seconds: confirmationSeconds, engine: 'local in-memory PGlite',
       note: 'Queue acceptance only; not hosted throughput or completion of 50,000 audit jobs.' }));

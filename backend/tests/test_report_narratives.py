@@ -1,3 +1,4 @@
+from tests.workbook_helpers import schedule
 from copy import deepcopy
 import json
 
@@ -243,7 +244,7 @@ def test_provider_errors_are_generic_and_do_not_stop_report(monkeypatch,status,e
     assert 'gemini-3.8-flash' not in html
     book = load_workbook(BytesIO(business_reports.build_business_workbook(saved)))
     assert code not in [c.value for sheet in book for row in sheet for c in row]
-    assert book['Findings and Actions'].max_row > 1
+    assert book['Risk Analysis'].max_row > 1
 
 
 @pytest.mark.parametrize('temporary_status',[502,503,504])
@@ -311,7 +312,7 @@ def test_saved_commentary_is_retained_in_excel_without_regeneration(monkeypatch)
     text = enriched['findings'][0]['analysis']['interpretation']
     assert text not in html
     book = load_workbook(BytesIO(business_reports.build_business_workbook(saved)))
-    assert text in [row[1] for row in book['Findings and Actions'].iter_rows(values_only=True)]
+    assert text in [c.value for row in book['Risk Analysis'] for c in row]
 
 
 def test_generation_persists_the_accepted_narrative_once_and_preserves_base_document(monkeypatch):

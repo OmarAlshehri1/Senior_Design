@@ -25,7 +25,7 @@ export async function createReviewFixture() {
   await db.query("insert into feed_review_users values('SYNTHETIC-A',$1)",[users.admin]);
   for(const team of Object.values(teams)) await db.query("insert into feed_review_teams values('SYNTHETIC-A',$1)",[team]);
   const keys=['segregation_of_duties','approval_limits','duplicate_payment','invoice_splitting','ghost_vendors'];
-  async function add(i,{source='SYNTHETIC-A',amount='10.00',currency='USD',category=null,failure=null,pending=false,blocked=false,canonical={},identityContext={},receivedAt=null}={}) {
+  async function add(i,{source='SYNTHETIC-A',amount='10.00',currency='USD',category=null,failure=null,pending=false,blocked=false,canonical={},identityContext={},receivedAt=null,riskScore=null,riskLevel=null}={}) {
     const received=receivedAt||new Date(Date.UTC(2026,9,24,10,i)).toISOString();
     const receipt=(await db.query(`insert into ingestion_receipts(source_id,organization_id,event_id,record_id,schema_version,event_type,
       mapping_version,fingerprint,original_payload,envelope,received_at) values($1,'30000000-0000-4000-8000-000000000001',
@@ -39,7 +39,7 @@ export async function createReviewFixture() {
         detail:'SYNTHETIC saved rule evidence',evidence:{gate_reasons:[],vendor_registered:failure!=='ghost_vendors'}}));
       const failed=rules.filter(r=>r.status==='FAILED').length, notEvaluated=rules.filter(r=>r.status==='NOT_EVALUATED').length;
       await db.query('insert into feed_audit_results(transaction_id,bundle) values($1,$2)',[id,JSON.stringify({time_basis:'SIMULATED_ARRIVAL_TIME',rule_results:rules,
-        coverage:{total:5,evaluated:5-notEvaluated,failed,not_evaluated:notEvaluated},risk_score:null,risk_level:null,
+        coverage:{total:5,evaluated:5-notEvaluated,failed,not_evaluated:notEvaluated},risk_score:riskScore,risk_level:riskLevel,
         anomaly:{status:'NOT_EVALUATED',reason:'MODEL_SOURCE_NOT_APPROVED'},private_fixture_marker:'DO_NOT_EXPORT_CONFIGURATION'})]);
       await db.query("update feed_audit_jobs set status='COMPLETED' where transaction_id=$1",[id]);
     } else if(blocked) await db.query("update feed_audit_jobs set status='BLOCKED' where transaction_id=$1",[id]);

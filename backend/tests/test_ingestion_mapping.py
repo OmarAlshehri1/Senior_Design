@@ -266,3 +266,29 @@ def test_declared_timezone_applies_only_to_offsetless_instants():
     config = MappingConfiguration.model_validate({"schema_version": "1.0", "fields": {
         "timestamp": {"path": ["d"], "time": {"precision": "instant", "format": "iso8601"}}}})
     assert "timezone" not in config.model_dump(mode="json")["fields"]["timestamp"]["time"]
+
+
+def test_amount_header_currency_is_explicit_evidence_and_preserves_source_values():
+    mapping = MappingConfiguration.model_validate({"schema_version": "1.0", "supported_currencies": ["SAR"],
+        "amount_currency": "SAR", "fields": {"amount": {"path": ["amount_sar"]}}})
+    raw = {"amount_sar": "5131.1400000000003"}
+    result = validate_record(raw, mapping)
+    assert result["canonical"]["currency"] == "SAR"
+    assert result["canonical"]["amount"] == "5131.1400000000003"
+    assert result["currency_basis"] == {"type": "AMOUNT_COLUMN_HEADER", "column": "amount_sar", "currency": "SAR"}
+    assert raw == {"amount_sar": "5131.1400000000003"}
+    ordinary = MappingConfiguration.model_validate({"schema_version": "1.0", "fields": {"amount": {"path": ["amount"]}}})
+    assert validate_record({"amount": "1"}, ordinary)["canonical"]["currency"] is None
+    assert "amount_currency" not in ordinary.model_dump(mode="json")
+
+
+@pytest.mark.parametrize("header,code,supported,extra", [
+    ("amount", "SAR", ["SAR"], {}),
+    ("amount_usd", "SAR", ["SAR"], {}),
+    ("amount_sar", "SAR", ["USD"], {}),
+    ("amount_sar", "SAR", ["SAR"], {"currency": {"path": ["Currency"]}}),
+])
+def test_amount_currency_cannot_override_a_column_or_invent_a_heading(header, code, supported, extra):
+    with pytest.raises(ValidationError, match="explicit amount column heading"):
+        MappingConfiguration.model_validate({"schema_version": "1.0", "supported_currencies": supported,
+            "amount_currency": code, "fields": {"amount": {"path": [header]}, **extra}})

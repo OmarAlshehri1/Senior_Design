@@ -17,6 +17,7 @@ export default function CompanyLearning() {
   const [error, setError] = useState('');
   const [filename, setFilename] = useState('');
   const [inputKey, setInputKey] = useState(0);
+  const [showAnalysisHelp, setShowAnalysisHelp] = useState(false);
   const request = useRef(null);
   useEffect(() => () => request.current?.abort(), []);
   const busy = ['reading','learning','preparing'].includes(stage);
@@ -41,7 +42,7 @@ export default function CompanyLearning() {
   return <Panel id="company-learning-title" title="Learn from company history" className="company-learning">
     <div className="company-upload-row">
       <label className="company-file-label" htmlFor="company-history-file"><span>Upload historical transactions</span><input key={inputKey} id="company-history-file" type="file" accept=".csv,.xlsx" onChange={event=>select(event.target.files?.[0])} aria-describedby="company-file-help" /></label>
-      <p id="company-file-help" className="muted">CSV / XLSX · up to 10 MiB · 50,000 rows · stays in this browser</p>
+      <p id="company-file-help" className="muted">CSV or XLSX · up to 10 MiB · 50,000 rows</p>
     </div>
     {error && <p role="alert" className="inline-alert">{error}</p>}
     {busy && <div className="company-learning-progress" role="status" aria-live="polite" aria-busy="true">
@@ -67,7 +68,16 @@ export default function CompanyLearning() {
       </div>
       <details className="company-profile-details"><summary>Profile details</summary><dl className="model-facts"><div><dt>Amounts read</dt><dd>{number(profile.amountCount)}</dd></div><div><dt>Missing or invalid amounts</dt><dd>{number(profile.missingAmounts)}</dd></div><div><dt>Missing vendor</dt><dd>{number(profile.missingVendors)}</dd></div>{profile.sheet && <div><dt>Worksheet analyzed</dt><dd>{profile.sheet} · first of {profile.sheets}</dd></div>}</dl><p>Vendors are grouped without case differences. Typical amount is the median within one currency; currencies are never added together. Missing amounts are excluded from amount statistics. Excel uses saved cell values; formulas are not executed.</p><p>Columns: Amount → {profile.columns.amount}; Vendor → {profile.columns.vendor || 'not provided'}; Currency → {profile.columns.currency || 'not provided'}.</p><ul>{profile.chart.items.map(item=><li key={item.name}>{item.name}: {number(item.count)} transactions</li>)}</ul>{profile.currencies.map(group=><p key={group.currency}>{group.currency || 'Currency not provided'}: {number(group.count)} amounts · median {group.median.toLocaleString('en-US',{maximumFractionDigits:2})}</p>)}</details>
     </section>}
-    <small className="company-demo-note">Demo profile only — production model remains unchanged.</small>
-    {stage === 'idle' && <details className="company-profile-details"><summary>File format</summary><p>Use one transaction per row with Amount, Vendor and Currency headings. Amount is required. XLSX reads the first worksheet.</p><pre>Vendor,Amount,Currency{'\n'}Office Supplier,1250.50,SAR</pre></details>}
+    <div className="company-analysis-note">
+      <small>Company profile analysis</small>
+      <span className="company-analysis-help" onMouseEnter={() => setShowAnalysisHelp(true)} onMouseLeave={() => setShowAnalysisHelp(false)}>
+        <button type="button" className="company-analysis-info" aria-label="About company profile analysis" aria-describedby="company-analysis-tooltip"
+          onFocus={() => setShowAnalysisHelp(true)} onBlur={() => setShowAnalysisHelp(false)} onClick={() => setShowAnalysisHelp(true)}
+          onKeyDown={event => { if (event.key === 'Escape') setShowAnalysisHelp(false); }}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10v1" /></svg>
+        </button>
+        <span id="company-analysis-tooltip" className="company-analysis-tooltip" role="tooltip" data-visible={showAnalysisHelp}>Analyzes company patterns in this browser. The active AI model remains unchanged; this upload does not retrain it.</span>
+      </span>
+    </div>
   </Panel>;
 }

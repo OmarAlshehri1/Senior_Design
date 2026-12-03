@@ -1,3 +1,4 @@
+from tests.workbook_helpers import schedule
 from copy import deepcopy
 from datetime import datetime, timezone
 from io import BytesIO
@@ -106,19 +107,19 @@ def test_html_and_excel_keep_same_evidence_versions_dates_and_safe_text():
     assert '<script>' not in html
     assert '&lt;Org &amp; Co&gt;' in html
     assert '&lt;Directors&gt;' in html
-    for label in ['Risk overview', 'Issues identified', 'Management focus', 'Recommended actions', 'Follow-up status']:
+    for label in ['Risk and Financial Analysis', 'Employee Performance', 'Cases and Investigations', 'Findings and Recommendations', 'Follow-up status']:
         assert label in html
     assert 'Terms of Reference' not in html and 'Appendix D' not in html
-    assert '19 October 2026, 13:30 Riyadh' in html
+    assert '19 Oct 2026, 13:30 Riyadh' in html
     assert '03 Oct 2026, 03:00 Riyadh' in html
     assert 'not confirmed losses' in html
     book = load_workbook(BytesIO(service.build_business_workbook(saved)))
-    assert book['Transactions']['D2'].value == 500
-    assert book['Transactions']['E3'].value == 'USD'
-    assert book['Transactions']['C2'].data_type == 's'
-    assert book['Control Detail']['B2'].value == 'Ghost Vendors'
-    assert book['Cases']['I2'].value.isoformat() == '2026-10-19T03:00:00'
-    assert len(book['Executive Summary']._charts) == 4
+    assert schedule(book,'Transactions',['Full transaction ID'])[0]['Amount'] == 500
+    assert schedule(book,'Transactions',['Full transaction ID'])[1]['Currency'] == 'USD'
+    assert book['Transactions']['C11'].data_type == 's'
+    assert schedule(book,'Risk Analysis',['Recorded observation'])[0]['Accounting control'] == 'Ghost Vendors'
+    assert schedule(book,'Cases',['Full case ID'])[0]['Closed (Riyadh)'].isoformat() == '2026-10-19T03:00:00'
+    assert len(book['Dashboard']._charts) == 5
     assert saved == before
 
 

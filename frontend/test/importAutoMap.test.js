@@ -21,11 +21,19 @@ test('SME workbook maps automatically with a declared time zone and no guessed c
   const mapping = createImportMapping(result.columns, result.settings);
   assert.deepEqual(mapping.fields.timestamp.time, { precision: 'instant', format: '%Y-%m-%d %H:%M:%S', timezone: 'Asia/Riyadh' });
   assert.deepEqual(mapping.supported_currencies, ['SAR'], 'currency named in the amount header');
+  assert.equal(mapping.amount_currency, 'SAR', 'the declared heading currency reaches backend validation');
   assert.equal(mapping.fields.currency, undefined, 'no currency column is invented');
   assert.equal(mapping.vendor_namespace, 'acme:file-vendors');
   assert.equal(mapping.actor_namespace, 'acme:file-actors');
   // Without a known time zone, local date-times cannot be imported safely.
   assert.equal(autoMapUpload(sme, { sourceId: 'acme', timeZone: '' }).ready, false);
+});
+
+test('an explicit currency column takes precedence over the amount heading', () => {
+  const result = autoMapUpload({ ...sme, columns: [...sme.columns, 'currency'] }, { sourceId: 'acme', timeZone: 'Asia/Riyadh' });
+  const mapping = createImportMapping(result.columns, result.settings);
+  assert.deepEqual(mapping.fields.currency, { path: ['currency'] });
+  assert.equal(mapping.amount_currency, undefined);
 });
 
 test('saved mappings are reused first; unknown columns require review instead of a guess', () => {

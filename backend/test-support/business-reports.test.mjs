@@ -73,6 +73,10 @@ test('source restricts cohorts, scoped workflow evidence, period boundaries and 
 test('report ownership is scoped and never invents review outcomes',async()=>{
   const before=await source(ids.supervisorA);
   assert.equal(before.alerts[0].assigned_auditor,'auditor');
+  assert.equal(before.alerts[0].assigned_auditor_id,ids.auditor);
+  assert.equal(before.alerts[0].assigned_auditor_role,'AUDITOR');
+  assert.equal(before.alerts[0].team_name,'A');
+  assert.equal(before.alerts[0].supervisor_name,'supervisorA');
   assert.equal(before.alerts[0].reviewer_name,null);
   assert.equal(before.alerts[0].review_outcome,null);
   assert.equal(before.cases[0].assigned_auditor,'auditor');
@@ -81,10 +85,13 @@ test('report ownership is scoped and never invents review outcomes',async()=>{
   await db.query("update public.alerts set status='REVIEWED',reviewed_at=clock_timestamp() where id=$1",[alert]);
   const after=await source(ids.supervisorA);
   assert.equal(after.alerts[0].reviewer_name,'Snapshot Reviewer');
+  assert.equal(after.alerts[0].reviewer_id,ids.admin);
+  assert.equal(after.alerts[0].reviewer_role,'ADMIN');
   assert.equal(after.alerts[0].review_outcome,null);
   assert.equal((await source(ids.supervisorB)).alerts.some(a=>a.id===alert),false);
   await db.query("insert into public.review_records(resource_type,resource_id,transaction_id,alert_id,actor_id,actor_name,actor_role,action) values('ALERT',$1,'A',$1,$2,'Reopened Reviewer','ADMIN','REOPENED')",[alert,ids.admin]);
   assert.equal((await source(ids.supervisorA)).alerts[0].reviewer_name,null);
+  assert.equal((await source(ids.supervisorA)).alerts[0].reviewer_id,null);
   await db.query("update public.alerts set status='ACTIVE',reviewed_at=null where id=$1",[alert]);
 });
 

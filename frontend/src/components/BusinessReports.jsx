@@ -1,5 +1,5 @@
 import ReportPeriodFields from '../reports/ReportPeriodFields.jsx';
-import { initialReportPeriod, reportPeriodLabel } from '../reports/reportPeriod.js';
+import { initialReportPeriod, reportPeriodLabel, savedReportPeriodLabel } from '../reports/reportPeriod.js';
 import { formatTimestamp } from '../utils/dateTime.js';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { businessReportsService } from '../services/businessReportsService.js';
@@ -253,10 +253,10 @@ export function BusinessReportsView({ state, controller, form, setForm, showMemo
               return <li key={report.id} className={isOpen ? 'is-open' : undefined}>
                 <button type="button" className="report-library-item" aria-current={isOpen ? 'true' : undefined} disabled={list.status === 'loading'} onClick={() => { controller.selectId(report.id); setShowMemo(false); }}>
                   <span className="report-library-copy">
-                    <strong>{reportPeriodLabel(report.period_start, report.period_end)}</strong>
+                    <strong title={`${reportPeriodLabel(report.period_start, report.period_end)} · Asia/Riyadh`}>{savedReportPeriodLabel(report.period_start, report.period_end)}</strong>
                     <span>{businessScopeLabel(report.scope)} · {formatTimestamp(report.created_at, { showZone: false, seconds: false })}</span>
                   </span>
-                  <span className="report-library-state">{isOpen ? 'Open' : 'Ready'}</span>
+                  <span className="report-library-state"><span className={`report-status-badge${isOpen ? ' is-current' : ''}`}>{isOpen ? 'Open' : 'Ready'}</span></span>
                 </button>
               </li>;
             })}</ul>}

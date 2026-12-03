@@ -1,3 +1,4 @@
+from tests.workbook_helpers import schedule
 from copy import deepcopy
 from io import BytesIO
 
@@ -25,16 +26,16 @@ def test_daily_exports_use_saved_values_with_currencies_and_missing_values_separ
     assert 'SAR 500.00; USD 100.00' in html
     assert 'data-chart="issues"' in html
     assert 'Possible duplicate payments' in html
-    assert 'Significant audit findings' in html
+    assert 'Detailed Medium and High Risk Transactions' in html
     book = load_workbook(BytesIO(build_business_workbook(saved)))
-    assert book.sheetnames[0] == 'Executive Summary'
-    assert book['Executive Summary']['A7'].value == 3
-    assert len(book['Executive Summary']._charts) == 4
-    assert sum(row[1] for row in book['Risk Analysis'].iter_rows(min_row=2, values_only=True)) == 3
-    assert book['Supplier Summary']['D2'].data_type == 'n'
-    assert book['Supplier Summary']['A2'].data_type == 's'
+    assert book.sheetnames[0] == 'Dashboard'
+    assert book['Dashboard']['B7'].value == 3
+    assert len(book['Dashboard']._charts) == 5
+    assert sum(r['Transactions'] for r in schedule(book,'Risk Analysis',['Share of population'])) == 3
+    assert isinstance(schedule(book,'Risk Analysis',['Supplier'])[0]['Recorded value'], (int,float))
+    assert isinstance(schedule(book,'Risk Analysis',['Supplier'])[0]['Supplier'], str)
     reader = PdfReader(BytesIO(build_business_pdf(saved)))
     text = '\n'.join(page.extract_text() for page in reader.pages)
-    for label in ['Business Audit Report', 'Issues identified', 'Significant audit findings', 'Follow-up status']:
+    for label in ['Business Audit Report', 'Accounting control violations', 'Detailed Medium and High Risk Transactions', 'Evidence extracted']:
         assert label in text
     assert saved == before

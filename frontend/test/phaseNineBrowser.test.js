@@ -141,7 +141,7 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
     // Same Dashboard design as connected data: KPI cards, combined Risk distribution,
     // the role-aware progress card, needs attention and recent transactions.
     await waitFor("document.querySelector('.area-dist .risk-donut')");
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.kpi-card dt')].map(n => n.textContent)"), ['Transactions', 'Evaluated', 'High risk', 'Needs review']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.kpi-card dt')].map(n => n.textContent)"), ['Transactions', 'Processed', 'High risk', 'Needs review']);
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.dash-card h2')].map(h => h.textContent)"),
       ['Risk distribution', 'Audit progress', 'Needs attention', 'Recent transactions']);
     // Values are the uploaded file's own saved results (one HIGH, one LOW, one unscored record).
@@ -151,6 +151,19 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
     assert.equal(await evaluate("[...document.querySelectorAll('.sidebar-link')].some(l => l.textContent.trim() === 'Needs Review')"), true);
     assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Return to Connected Data')"), false);
     await viewports('uploaded-dashboard');
+    // Large cohorts keep their real first-page recent rows without presenting
+    // the partial page's risk distribution as a full-population aggregate.
+    await evaluate("window.fixture.uploadedTotal=9477;window.fixture.uploadedSummary={counts:{transactions:9477,completed:9477,pending:0,blocked:0,other_unprocessed:0,combined_risk_scored:0,combined_risk_unscored:9477,failed_transactions:0,open_exceptions:0,in_review:0,closed_exceptions:0},rules:[],currencies:[],departments:[]}");
+    await navigate('/settings');
+    await waitFor("document.querySelector('#data-source')");
+    const largeStart = await evaluate('window.fixture.calls.length');
+    await navigate('/');
+    await waitFor("document.querySelector('.area-recent .transactions-table') && document.body.innerText.includes('9,477')");
+    assert.equal(await evaluate("!!document.querySelector('.area-dist .risk-donut')"), false);
+    assert.match(await evaluate("document.querySelector('.area-recent').innerText"), /ACME-1000/);
+    assert.doesNotMatch(await evaluate("document.querySelector('.area-recent').innerText"), /No transactions/);
+    assert.equal(await evaluate(`window.fixture.calls.slice(${largeStart}).filter(c=>c.path==='/feed-review/transactions').length`), 1, 'a large Dashboard needs only its first recent page');
+    await evaluate('delete window.fixture.uploadedTotal');
     // A fully processed, zero-exception upload with one category shows no empty category card.
     await evaluate("window.fixture.uploadedSummary = {counts:{transactions:1240,completed:1240,pending:0,blocked:0,other_unprocessed:0,combined_risk_scored:1240,combined_risk_unscored:0,failed_transactions:0,open_exceptions:0,in_review:0,closed_exceptions:0},rules:[],departments:[{category:null,transactions:1240,failed_transactions:0}],currencies:[]}");
     await clickText('Refresh dashboard');

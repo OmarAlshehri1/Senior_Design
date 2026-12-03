@@ -159,6 +159,13 @@
 .reports-workspace .reports-main { min-width: 0; display: grid; gap: var(--space-4); }
 .reports-saved .report-library.is-compact .report-library-item { padding: 10px 16px; min-height: 0; }
 .reports-saved .report-library.is-compact .report-library-copy span { font: var(--text-caption); }
+.reports-saved .report-library.is-compact { padding: 0; }
+.reports-saved .report-library.is-compact .report-library-item { grid-template-columns: minmax(0, 1fr) 56px; gap: 10px; min-height: 66px; border-radius: 0; }
+.reports-saved .report-library-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; }
+.reports-saved .report-library-state { display: flex; width: 56px; justify-content: center; align-items: center; }
+.report-status-badge { display: inline-flex; justify-content: center; align-items: center; min-width: 48px; height: 24px; padding-inline: 7px; border: 1px solid var(--color-border-subtle); border-radius: 6px; background: var(--color-surface-subtle); color: var(--color-text-secondary); font: var(--text-caption); }
+.report-status-badge.is-current { background: var(--color-primary-soft); color: var(--color-primary); border-color: var(--color-primary); font-weight: 600; }
+.reports-saved .report-library-pages { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; text-align: center; padding-inline: 12px; font-size: .75rem; font-variant-numeric: tabular-nums; }
 .report-summary { display: grid; gap: var(--space-5); margin-top: var(--space-4); }
 .report-summary-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
 .report-summary-metrics > div { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-surface-subtle); }

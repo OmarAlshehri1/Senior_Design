@@ -18,10 +18,10 @@ export default function SummaryCards({ summary, riskCounts = null, attention = n
   const items = [
     { key: 'total', label: assigned ? 'Assigned transactions' : 'Transactions', value: summary && formatCount(total), tone: 'primary',
       hint: null },
-    { key: 'evaluated', label: 'Evaluated', value: summary && formatCount(summary.transactionsEvaluated), tone: 'low',
-      hint: evaluatedShare !== null ? `${formatPercent(evaluatedShare)} evaluated` : 'No transactions yet', meter: evaluatedShare },
+    { key: 'evaluated', label: labels.evaluated ?? 'Evaluated', value: summary && formatCount(summary.transactionsEvaluated), tone: 'low',
+      hint: labels.evaluatedHint ?? (evaluatedShare !== null ? `${formatPercent(evaluatedShare)} evaluated` : 'No transactions yet'), meter: evaluatedShare },
     { key: 'high', label: 'High risk', value: summary && formatCount(summary.highRiskTransactions), tone: 'high',
-      hint: highShare !== null ? `${formatPercent(highShare)} of evaluated` : 'None evaluated yet', meter: highShare },
+      hint: labels.highHint ?? (highShare !== null ? `${formatPercent(highShare)} of evaluated` : 'None evaluated yet'), meter: highShare },
     { key: 'alerts', label: labels.alerts ?? (assigned ? 'Assigned alerts' : 'Active alerts'), value: summary && formatCount(summary.activeAlerts), tone: 'medium',
       hint: labels.alertsHint ?? breakdown },
   ];

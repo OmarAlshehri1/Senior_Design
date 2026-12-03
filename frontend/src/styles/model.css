@@ -89,9 +89,9 @@
 .model-active-strip .model-kicker { margin-bottom: 8px; }
 .model-active-strip p { margin: 0; font-size: 13px; }
 .model-active-strip > div:last-child { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.company-learning .panel-body { display: grid; gap: 20px; }
-.company-upload-row { display: grid; gap: 10px; padding: 20px; border: 1px dashed var(--color-primary-border); border-radius: 10px; background: var(--color-primary-soft); }
-.company-file-label { display: grid; gap: 14px; font-weight: 600; }
+.company-learning .panel-body { display: grid; gap: 16px; }
+.company-upload-row { display: grid; gap: 8px; padding: 16px; border: 1px dashed var(--color-primary-border); border-radius: 10px; background: var(--color-primary-soft); }
+.company-file-label { display: grid; gap: 10px; font-weight: 600; }
 .company-file-label input { width: 100%; min-width: 0; font-weight: 400; min-height: 44px; }
 .company-file-label input::file-selector-button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--color-primary-border); background: var(--color-surface); color: var(--color-primary); border-radius: 8px; font: inherit; margin-right: 12px; cursor: pointer; }
 .company-upload-row p { margin: 0; font-size: 12px; }
@@ -113,7 +113,14 @@
 .company-chart-track > span { display: block; height: 100%; background: var(--color-primary); border-radius: inherit; }
 .company-profile-details summary { padding-block: 12px; min-height: 44px; cursor: pointer; font-size: 13px; color: var(--color-text-secondary); }
 .company-profile-details p, .company-profile-details pre { font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
-.company-demo-note { color: var(--color-text-muted); font-size: 12px; }
+.company-analysis-note { display: flex; align-items: center; gap: 4px; color: var(--color-text-muted); }
+.company-analysis-note small { font-size: 12px; }
+.company-analysis-help { position: relative; display: inline-flex; }
+.company-analysis-info { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: help; }
+.company-analysis-info:hover, .company-analysis-info:focus-visible { color: var(--color-primary); background: var(--color-primary-soft); }
+.company-analysis-info:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.company-analysis-tooltip { position: absolute; z-index: 10; bottom: 100%; left: -155px; width: 260px; max-width: calc(100vw - 64px); padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text-secondary); box-shadow: 0 4px 16px rgb(0 0 0 / 10%); font-size: 12px; line-height: 1.5; visibility: hidden; }
+.company-analysis-tooltip[data-visible="true"] { visibility: visible; }
 .model-weighting { display: flex; justify-content: center; align-items: center; gap: 30px; padding: 18px 24px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px; }
 .model-weighting div { display: grid; gap: 6px; min-width: 0; }
 .model-weighting div > span { font-size: 13px; color: var(--color-text-secondary); }

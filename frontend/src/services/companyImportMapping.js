@@ -24,6 +24,7 @@ export function createImportMapping(columns, settings) {
     }
   }
   return { schema_version: '1.0', fields,
+    ...(!columns.currency && settings.amountCurrency ? { amount_currency: settings.amountCurrency } : {}),
     supported_currencies: settings.currencies.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
     actor_namespace: settings.actorNamespace || null, vendor_namespace: settings.vendorNamespace || null };
 }
@@ -35,5 +36,6 @@ export function restoreImportMapping(profile) {
     identity: profile.identity_column, settings: { decimal: number?.decimal_separator || '.',
       thousands: number?.thousands_separator || '', timeFormat: fields.timestamp?.time?.format || 'iso8601', timezone: fields.timestamp?.time?.timezone || '',
       currencies: profile.mapping.supported_currencies.join(','),
-      actorNamespace: profile.mapping.actor_namespace || '', vendorNamespace: profile.mapping.vendor_namespace || '' } };
+      actorNamespace: profile.mapping.actor_namespace || '', vendorNamespace: profile.mapping.vendor_namespace || '',
+      amountCurrency: profile.mapping.amount_currency || null } };
 }

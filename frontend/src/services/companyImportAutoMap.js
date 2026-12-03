@@ -113,7 +113,7 @@ export function autoMapUpload(upload, { profiles = [], sourceId = '', timeZone =
   const saved = savedProfileFor(upload, profiles);
   if (saved) return { ready: true, origin: 'saved', profileName: saved.profileName, identity: saved.identity, columns: saved.columns, settings: saved.settings, reason: '' };
   const { identity, columns, headerCurrency } = matchColumns(Array.isArray(upload?.columns) ? upload.columns : []);
-  const settings = { decimal: '.', thousands: '', timeFormat: 'iso8601', timezone: '', currencies: headerCurrency ?? '', actorNamespace: '', vendorNamespace: '' };
+  const settings = { decimal: '.', thousands: '', timeFormat: 'iso8601', timezone: '', currencies: headerCurrency ?? '', actorNamespace: '', vendorNamespace: '', amountCurrency: columns.currency ? null : headerCurrency };
   const result = { ready: false, origin: 'automatic', identity, columns, settings, reason: '' };
   if (!identity) return { ...result, reason: 'No column clearly identifies each transaction.' };
   if (!columns.amount) return { ...result, reason: 'No amount column was recognized.' };

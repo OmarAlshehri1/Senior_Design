@@ -205,6 +205,9 @@ def render_business_html(report: dict) -> str:
         'table{border-collapse:collapse;width:100%;margin:16px 0;font-size:13px;overflow-wrap:anywhere}'
         'th,td{padding:9px;border:1px solid #cbd5e1;text-align:left;vertical-align:top}th{background:#edf3f8}'
         '.bars span{display:block;height:12px;background:#087f79}.bars>div{margin:8px 0}'
+        '.kpi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.kpi-card{padding:16px;background:#f0f6f7;border-radius:8px}.kpi-card span{display:block;font-size:12px;color:#536779}.kpi-card strong{display:block;font-size:28px;color:#087f79}'
+        '.chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.chart-card{padding:16px;background:#f4f8f9;border-radius:8px}.transaction-card{border-top:1px solid #dce5e9;padding-top:10px}.table-scroll{overflow-x:auto}'
+        '@media(max-width:600px){body{padding:12px}.chart-grid{grid-template-columns:1fr}.kpi-grid{gap:6px}.kpi-card{padding:10px}.kpi-card strong{font-size:22px}}'
         '@media print{@page{size:A4;margin:14mm}body{margin:0;padding:0;font-size:10pt}thead{display:table-header-group}tr{break-inside:avoid}h2,h3{break-after:avoid}table{font-size:8pt}}'
         '</style></head><body>' + render_daily_overview(report) + '</body></html>'
     )

@@ -56,4 +56,8 @@ def build_summary_export(report, format):
     if format == 'xlsx':
         from app.services.feed_summary_workbook import build_feed_workbook
         return build_feed_workbook(report), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    if format == 'html':
+        from app.services.feed_report_document import feed_report_document
+        from app.services.business_reports import render_business_html
+        return render_business_html(feed_report_document(report)), 'text/html'
     return build_rows_export(summary_rows(report), format, 'Feed audit summary', 'Feed summary')

@@ -94,9 +94,26 @@ class MappingConfiguration(StrictModel):
     supported_currencies: list[str] = Field(default_factory=list, max_length=64)
     actor_namespace: str | None = Field(default=None, min_length=1, max_length=128)
     vendor_namespace: str | None = Field(default=None, min_length=1, max_length=128)
+    # Explicit currency evidence from an amount column heading, never a default.
+    amount_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+
+    @model_serializer(mode="wrap")
+    def omit_unset_amount_currency(self, handler):
+        data = handler(self)
+        if isinstance(data, dict) and data.get("amount_currency") is None:
+            data.pop("amount_currency", None)
+        return data
 
     @model_validator(mode="after")
     def allowed_operations(self):
+        if self.amount_currency is not None:
+            amount = self.fields.get("amount")
+            header = re.sub(r"[^a-z0-9]+", " ", amount.path[0].lower()).strip() if amount and len(amount.path) == 1 else ""
+            matched = re.fullmatch(r"(?:amount|total|value|total amount|net amount) ([a-z]{3})", header)
+            if ("currency" in self.fields or matched is None
+                    or matched[1].upper() != self.amount_currency
+                    or self.amount_currency not in self.supported_currencies):
+                raise ValueError("Currency must match the explicit amount column heading")
         if not set(self.fields) <= FIELDS:
             raise ValueError("Unknown canonical field")
         if len(set(self.supported_currencies)) != len(self.supported_currencies) or any(
@@ -235,6 +252,8 @@ def validate_record(original: dict[str, Any], configuration: MappingConfiguratio
             if code in {"NEGATIVE_PAYMENT_UNSUPPORTED", "NUMERIC_NONFINITE", "NUMERIC_TYPE_INVALID",
                         "NUMERIC_RANGE_UNSUPPORTED", "TEXT_TYPE_INVALID", "TEXT_TOO_LONG", "TIMESTAMP_TYPE_INVALID"}:
                 rejected = True
+    if configuration.amount_currency is not None:
+        canonical["currency"] = configuration.amount_currency
     missing = [field for field in sorted(FIELDS) if canonical[field] is None]
     # Minimal useful business record; optional actor/authority absence never becomes invented data.
     for field in ("amount", "currency", "timestamp"):
@@ -252,4 +271,6 @@ def validate_record(original: dict[str, Any], configuration: MappingConfiguratio
                              "vendor_namespace": configuration.vendor_namespace},
         "authority_status": "UNVERIFIED",
         "field_paths": {field: spec.path for field, spec in configuration.fields.items()},
+        **({"currency_basis": {"type": "AMOUNT_COLUMN_HEADER", "column": configuration.fields["amount"].path[0],
+                              "currency": configuration.amount_currency}} if configuration.amount_currency else {}),
     }
