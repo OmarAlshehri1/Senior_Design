@@ -3,11 +3,11 @@ import {readFile,readdir} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
 
-export async function createReviewFixture() {
+export async function createReviewFixture({exclude=[]}={}) {
   const db=new PGlite({extensions:{pgcrypto}});
   await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}'::jsonb)");
   const directory=new URL('../migrations/',import.meta.url);
-  for(const name of (await readdir(directory)).filter(n=>n.endsWith('.sql')).sort()) await db.exec(await readFile(new URL(name,directory),'utf8'));
+  for(const name of (await readdir(directory)).filter(n=>n.endsWith('.sql')&&!exclude.includes(n)).sort()) await db.exec(await readFile(new URL(name,directory),'utf8'));
   const users={};
   for(const [index,name,role] of [[1,'admin','ADMIN'],[2,'supervisor','SUPERVISOR'],[3,'auditor','AUDITOR'],[4,'otherSupervisor','SUPERVISOR']]) {
     const id=`10000000-0000-4000-8000-${String(index).padStart(12,'0')}`;users[name]=id;

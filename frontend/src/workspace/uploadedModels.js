@@ -31,8 +31,16 @@ export function uploadedSummaryModel(report) {
     departments.set(key, current);
   }
   const departmentItems = [...departments.values()].sort((a, b) => b.transactions - a.transactions || a.name.localeCompare(b.name));
+  // Saved combined-risk levels counted by the server for the whole file; used
+  // when the file is too large to aggregate record by record in the browser.
+  const r = report.risk ?? null;
+  const riskCounts = r && [r.low, r.medium, r.high].every((value) => count(value) !== null)
+    ? { low: r.low, medium: r.medium, high: r.high } : null;
+  const average = r && r.average_risk_score !== null && r.average_risk_score !== undefined && Number.isFinite(Number(r.average_risk_score))
+    ? Number(r.average_risk_score) : null;
   return {
     total, completed, failed, scored, unscored, notProcessed,
+    risk: riskCounts ? { counts: riskCounts, scored: count(r.scored), aiScored: count(r.ai_scored), average } : null,
     processedPercent: share(completed, total), scoredPercent: share(scored, total), flaggedPercent: share(failed, completed),
     attention: open === null || inReview === null ? null : open + inReview,
     processing: parts(total, [
@@ -101,6 +109,34 @@ export function adaptFeedTransaction(row) {
     failedRules: (Array.isArray(row.rules) ? row.rules : []).filter((rule) => rule?.status === 'FAILED').map((rule) => UPLOADED_RULES[rule.rule_key] ?? String(rule.rule_key).replaceAll('_', ' ')),
   });
 }
+// The only model approval that accepts SAR is the retail isolation forest
+// (isolation_forest_v1, version 1.0.0); the database rejects any other SAR
+// score. Its anomaly threshold is the saved metrics value (RETAIL_EVIDENCE).
+export const SAR_MODEL = Object.freeze({ name: 'isolation_forest_v1', version: '1.0.0', threshold: 90.6 });
+const money = (value, currency) => `${currency ? `${currency} ` : ''}${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+// Adds the anomaly classification and a plain statement of the saved results to
+// an uploaded record. Every value is read from the record; nothing is inferred
+// beyond the approved model's own threshold.
+export function uploadedAssessment(detail) {
+  if (!detail || typeof detail !== 'object') return detail;
+  const ai = finite(detail.ai_score);
+  if (ai === null || detail.anomaly_status !== 'SCORED' || detail.currency !== 'SAR') return detail;
+  const anomalous = ai >= SAR_MODEL.threshold;
+  const rules = Array.isArray(detail.rules) ? detail.rules : [];
+  const failed = rules.filter((rule) => rule?.status === 'FAILED').map((rule) => UPLOADED_RULES[rule.rule_key] ?? String(rule.rule_key).replaceAll('_', ' '));
+  const evaluated = rules.filter((rule) => ['PASSED', 'FAILED'].includes(rule?.status)).length;
+  const amount = finite(detail.amount);
+  const subject = amount !== null ? `Payment of ${money(amount, detail.currency)}${detail.vendor_name ? ` to ${detail.vendor_name}` : ''}` : 'This payment';
+  const parts = [
+    `${subject}: AI model ${SAR_MODEL.name} (v${SAR_MODEL.version}) returned an anomaly score of ${ai}/100, ${anomalous ? 'at or above' : 'below'} the model's ${SAR_MODEL.threshold} anomaly threshold, so it is ${anomalous ? 'classified as anomalous' : 'within the model baseline'}.`,
+    `Accounting controls: ${failed.length} of ${evaluated || rules.length} failed${failed.length ? ` (${failed.join(', ')})` : ''}.`,
+  ];
+  const rule = finite(detail.rule_score); const risk = finite(detail.risk_score);
+  if (rule !== null && risk !== null) parts.push(`Combined risk = 60% × ${rule} + 40% × ${ai} = ${risk} (${FEED_RISK[detail.risk_level] ?? detail.risk_level}).`);
+  return { ...detail, anomaly: { is_anomalous: anomalous, threshold: SAR_MODEL.threshold }, explanation: parts.join(' ') };
+}
+
 export function adaptFeedPage(response) {
   const items = Array.isArray(response?.items) ? response.items.map(adaptFeedTransaction).filter(Boolean) : [];
   return { items, total: Number.isSafeInteger(response?.total) && response.total >= 0 ? response.total : items.length };

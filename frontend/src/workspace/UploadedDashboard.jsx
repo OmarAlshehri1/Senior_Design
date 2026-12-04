@@ -68,10 +68,12 @@ export default function UploadedDashboard({ sourceId }) {
 
   const total = model?.total ?? records.data?.total ?? null;
   const loading = total === null && (records.status !== 'error');
-  const riskCounts = detail ? detail.riskCounts : null;
+  // Large files: the server's saved risk counts replace per-record aggregation.
+  const serverRisk = !detail && model?.risk && model.risk.scored > 0 ? model.risk : null;
+  const riskCounts = detail ? detail.riskCounts : serverRisk ? serverRisk.counts : null;
   const kpiSummary = total === null ? null : {
     totalTransactions: total,
-    transactionsEvaluated: model?.completed ?? (detail ? detail.total - detail.coverage.notEvaluated : null),
+    transactionsEvaluated: serverRisk ? model.scored : model?.completed ?? (detail ? detail.total - detail.coverage.notEvaluated : null),
     highRiskTransactions: riskCounts?.high ?? null,
     activeAlerts: model?.attention ?? reviewTotal,
   };
@@ -87,6 +89,7 @@ export default function UploadedDashboard({ sourceId }) {
     {records.data === null
       ? (records.status === 'error' ? <SectionError title="Risk distribution unavailable" error={records.error} onRetry={records.retry} /> : <SectionSkeleton label="Loading risk distribution…" />)
       : detail ? <RiskDistribution riskCounts={detail.riskCounts} summary={null} average={detail.average} coverage={coverage} assigned={!manager} />
+        : serverRisk ? <RiskDistribution riskCounts={serverRisk.counts} summary={null} average={serverRisk.average} coverage={null} assigned={!manager} />
         : <><DashboardEmpty title={`${formatCount(records.data.total)} transactions in this file`}>Risk levels for each record are shown on Transactions.</DashboardEmpty>
           {coverage && <RiskDistribution riskCounts={{ low: 0, medium: 0, high: 0 }} summary={null} average={null} coverage={coverage} assigned={!manager} />}</>}
   </DashboardCard>;
@@ -122,9 +125,10 @@ export default function UploadedDashboard({ sourceId }) {
     {summary.data === null && summary.status === 'error' && records.data === null
       ? <div className="dash-card"><SectionError title="Uploaded data unavailable" error={summary.error} onRetry={refresh} /></div>
       : <SummaryCards assigned={!manager} summary={kpiSummary} riskCounts={riskCounts} loading={loading}
-        labels={{ alerts: 'Needs review', alertsHint: 'Flagged records awaiting review', evaluated: 'Processed',
-          evaluatedHint: model?.processedPercent != null ? `${model.processedPercent}% processed` : 'Saved processing results',
-          highHint: !detail && records.data ? 'See Transactions for saved risk results' : undefined }} />}
+        labels={{ alerts: 'Needs review', alertsHint: 'Flagged records awaiting review', evaluated: serverRisk ? 'Fully evaluated' : 'Processed',
+          evaluatedHint: serverRisk ? `${model.scoredPercent}% with all five controls and AI · ${formatCount(model.completed)} processed`
+            : model?.processedPercent != null ? `${model.processedPercent}% processed` : 'Saved processing results',
+          highHint: !detail && !serverRisk && records.data ? 'See Transactions for saved risk results' : undefined }} />}
     <RefreshNotice error={summary.refreshError || records.refreshError} onRetry={refresh} />
     <div className={`dash-grid is-compact${manager ? '' : ' is-assigned'}`}>
       {distribution}

@@ -9,7 +9,7 @@ import { EmptyState, ErrorState, LoadingState } from '../components/RequestState
 import { DownloadIcon } from '../components/icons.jsx';
 import { formatAmount, riskStatusPillClass } from '../components/statusUtils';
 import { FORMAT_LABELS, saveBlob } from '../reports/reportModels.js';
-import { UPLOADED_RULES } from '../workspace/uploadedModels.js';
+import { UPLOADED_RULES, uploadedAssessment } from '../workspace/uploadedModels.js';
 
 const PAGE_SIZE = 25;
 const REFRESH_MS = 15000;
@@ -135,7 +135,7 @@ export default function FeedExceptions({ source }) {
           <div><dt>Assigned team</dt><dd>{teamName(detail.review.team_id)}</dd></div>
           <div><dt>Original date</dt><dd>{detail.source_date ? formatDateOnly(detail.source_date) : 'Unavailable'}</dd></div>
         </dl>
-        <AssessmentSummary assessment={detail} /><section aria-labelledby="feed-review-controls"><h3 id="feed-review-controls" className="feed-review-subheading">Accounting Rules Evaluation</h3>
+        <AssessmentSummary assessment={uploadedAssessment(detail)} /><section aria-labelledby="feed-review-controls"><h3 id="feed-review-controls" className="feed-review-subheading">Accounting Rules Evaluation</h3>
           <AccountingOverview rules={detail.rules} ruleScore={detail.rule_score} ruleStatus={detail.rule_status} /><ul className="feed-review-controls">{detail.rules.map((rule) => <li key={rule.rule_key}>
             <span>{ruleName(rule.rule_key)}</span>
             <Badge tone={rule.status === 'FAILED' ? 'high' : rule.status === 'PASSED' ? 'low' : 'neutral'}>{label(rule.status)}</Badge>
