@@ -15,7 +15,7 @@ import FeedExceptions from '../pages/FeedExceptions.jsx';
 import FeedSummary from '../pages/FeedSummary.jsx';
 import { getPageSizeChange, getTotalPages } from '../utils/pagination.js';
 import SourceIndicator from './SourceIndicator.jsx';
-import { adaptFeedPage, adaptFeedTransaction, UPLOADED_RULES } from './uploadedModels.js';
+import { adaptFeedPage, adaptFeedTransaction, UPLOADED_RULES, uploadedAssessment } from './uploadedModels.js';
 import '../pages/feedReview.css';
 import './workspace.css';
 
@@ -112,7 +112,7 @@ function UploadedTransactionDetail({ sourceId, id, onClose }) {
           </dl>
           {detail.ai_score != null && detail.risk_score == null && <p className="muted">Combined risk is unavailable until all five controls can be evaluated.</p>}
           {detail.unscored_reason && <p className="muted">Scoring reason: {label(detail.unscored_reason)}</p>}
-          <AssessmentSummary assessment={detail} /><section aria-labelledby="uploaded-detail-controls"><h3 id="uploaded-detail-controls" className="feed-review-subheading">Accounting Rules Evaluation</h3>
+          <AssessmentSummary assessment={uploadedAssessment(detail)} /><section aria-labelledby="uploaded-detail-controls"><h3 id="uploaded-detail-controls" className="feed-review-subheading">Accounting Rules Evaluation</h3>
             <AccountingOverview rules={detail.rules} ruleScore={detail.rule_score} ruleStatus={detail.rule_status} /><ul className="feed-review-controls">{(detail.rules || []).map((rule) => <li key={rule.rule_key}>
               <span>{UPLOADED_RULES[rule.rule_key] ?? label(rule.rule_key)}</span>
               <Badge tone={rule.status === 'FAILED' ? 'high' : rule.status === 'PASSED' ? 'low' : 'neutral'}>{label(rule.status)}</Badge>

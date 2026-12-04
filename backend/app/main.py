@@ -154,7 +154,10 @@ app.include_router(primary_dataset_router, prefix="/api/v1")
 
 @app.get("/api/v1/health")
 async def health_check() -> dict[str, str]:
+    # RENDER_GIT_COMMIT is set by Render for Git-backed deploys; it lets a
+    # deployment be verified against the pushed commit. Empty when unset.
     return {
         "status": "ok",
         "service": "continuous-auditing-api",
+        "version": os.getenv("RENDER_GIT_COMMIT", "")[:12],
     }

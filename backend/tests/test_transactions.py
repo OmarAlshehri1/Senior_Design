@@ -889,3 +889,11 @@ def test_gemini_failure_preserves_authoritative_results(
     assert body["risk_level"] == "LOW"
     assert body["explanation"] is None
     assert persisted_explanations == []
+
+
+def test_health_reports_deployed_commit(monkeypatch) -> None:
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "0123456789abcdef0123")
+    assert client.get("/api/v1/health").json() == {
+        "status": "ok", "service": "continuous-auditing-api", "version": "0123456789ab"}
+    monkeypatch.delenv("RENDER_GIT_COMMIT")
+    assert client.get("/api/v1/health").json()["version"] == ""
