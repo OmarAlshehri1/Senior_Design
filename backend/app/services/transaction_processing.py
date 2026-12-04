@@ -63,6 +63,8 @@ def build_bundle(transaction: dict[str, Any]) -> dict[str, Any]:
               "processing_status": "COMPLETED"}
     if ai_score is None:
         result["unscored_reason"] = unscored_reason(model, transaction, ai_score)
+    if ai_score is not None:
+        result["anomaly"] = {"threshold": model.threshold, "is_anomalous": model.is_anomalous(ai_score)}
     result.pop("metadata", None)
     return {"result": jsonable_encoder(result), "rule_version": RULE_SCORE_VERSION,
             "model_version": model.version, "risk_version": RISK_SCORING_VERSION,

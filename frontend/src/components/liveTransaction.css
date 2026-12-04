@@ -121,3 +121,14 @@
 }
 @media (prefers-reduced-motion: reduce) { .live-pipeline.is-running li { animation: none; } }
 @media (min-width: 768px) { .live-readiness ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); } }
+
+.live-vendor-history { grid-column: 1 / -1; margin: 0; padding: 12px; border: 1px solid var(--border, #dce3ec); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 12px 24px; font-size: 12px; }
+.live-vendor-history dt { color: var(--text-muted, #576579); }
+.live-vendor-history dd { margin: 4px 0 0; font-weight: 600; }
+.live-primary { align-items: start; }
+@media (max-width: 900px) {
+  .live-primary .live-vendor-history { grid-row: 2; }
+}
+@media (max-width: 767px) {
+  .live-primary .live-vendor-history { grid-row: 3; }
+}

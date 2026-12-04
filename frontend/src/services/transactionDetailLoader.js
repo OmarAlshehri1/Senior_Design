@@ -8,19 +8,10 @@ export const TRANSACTION_DETAIL_STATES = Object.freeze({
 
 export async function loadTransactionDetail({
   id,
-  currentTransaction = null,
   service = transactionsService,
   signal,
-  authoritative = false,
 }) {
-  if (!authoritative && currentTransaction?.id === id) {
-    return {
-      status: TRANSACTION_DETAIL_STATES.SUCCESS,
-      transaction: currentTransaction,
-      error: null,
-    };
-  }
-
+  // List rows can omit assessment detail. Always retrieve the saved full record.
   try {
     const transaction = await service.getById(id, { signal });
 

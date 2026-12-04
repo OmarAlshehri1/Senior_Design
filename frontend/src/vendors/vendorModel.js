@@ -6,11 +6,11 @@ export const VENDOR_STATUS_META = Object.freeze({
 });
 export const WATCHLIST_REQUEST_STATUSES = Object.freeze({ PENDING: 'PENDING', APPROVED: 'APPROVED', REJECTED: 'REJECTED' });
 export const VENDOR_BLOCK_REQUEST_STATUSES = WATCHLIST_REQUEST_STATUSES;
-export const VENDOR_FIELDS = Object.freeze(['id', 'name', 'monitoringStatus', 'riskLevel', 'averageRiskScore', 'transactionCount', 'totalTransactionValue', 'activeAlerts', 'openCases', 'ruleViolations']);
+export const VENDOR_FIELDS = Object.freeze(['id', 'vendorId', 'name', 'monitoringStatus', 'riskLevel', 'averageRiskScore', 'transactionCount', 'totalTransactionValue', 'activeAlerts', 'openCases', 'ruleViolations']);
 
 export function normalizeVendor(value) {
   if (!value || typeof value !== 'object' || !Object.values(VENDOR_STATUSES).includes(value.monitoringStatus)) return null;
-  return Object.freeze(Object.fromEntries(VENDOR_FIELDS.map((field) => [field, value[field] ?? null])));
+  return Object.freeze(Object.fromEntries(VENDOR_FIELDS.map((field) => [field, field === 'vendorId' ? (Object.hasOwn(value, 'vendorId') ? value.vendorId : value.id) ?? null : value[field] ?? null])));
 }
 export function normalizeVendors(values = []) {
   if (!Array.isArray(values)) return Object.freeze([]);

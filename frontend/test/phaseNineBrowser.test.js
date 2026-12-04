@@ -182,7 +182,7 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
     assert.deepEqual(await evaluate("[!!document.querySelector('.pagination-bar'), !!document.querySelector('.source-indicator')]"), [true, true]);
     assert.equal(await evaluate("!!document.querySelector('.feed-review-toolbar')"), false, 'source is fixed by Settings');
     await evaluate("document.querySelector('.transactions-table tbody tr').click()");
-    await waitFor("document.querySelector('.feed-review-detail')?.innerText.includes('Accounting controls')");
+    await waitFor("document.querySelector('.feed-review-detail')?.innerText.includes('Accounting Rules Evaluation')");
     await viewports('uploaded-transactions');
     await navigate('/alerts');
     await waitFor("document.querySelector('h1')?.textContent === 'Needs Review' && document.querySelector('.alerts-table')");

@@ -125,7 +125,7 @@ export function createAuthService({ client = apiClient, storage = browserStorage
         remember({ ...getStoredSession(), user });
         return user;
       } catch (error) {
-        if (ownsSession(expected)) clear();
+        if ([401, 403].includes(error?.status) && ownsSession(expected)) clear();
         throw authError(error, AUTH_ERROR_CODES.SESSION_EXPIRED);
       }
     },

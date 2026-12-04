@@ -20,6 +20,8 @@ const f = window.fixture = { calls: [], saved: [], status: 201, hold: false, pub
 const alert = { id: 'authoritative-alert', transaction_id: 'server-id', severity: 'HIGH', title: 'Authoritative review alert', risk_score: 87, status: 'ACTIVE', created_at: '2026-11-30T10:00:00Z' };
 apiClient.get = async (path, options) => {
   f.calls.push({ method: 'GET', path, query: options?.query });
+  if (path === '/vendors') return { items: [{ id: 'V-ENTERED', name: 'Entered supplier', monitoringStatus: 'NORMAL' }], total: 1 };
+  if (path.startsWith('/vendors/')) return { vendor: {id: 'V-ENTERED', name: 'Entered supplier', monitoringStatus: 'NORMAL'}, transactions: [{amount: 100, currency: 'USD'}, {amount: 300, currency: 'USD'}] };
   if (path === '/transactions/filter-options') return { categories: [], risk_levels: ['low', 'medium', 'high'], rule_statuses: ['passed', 'review'], sorts: ['newest'] };
   if (path === '/transactions') return { items: f.saved, total: f.saved.length, page: 1, page_size: options?.query?.page_size || 10 };
   if (path === '/dashboard/work-progress') return workProgressFor(role);

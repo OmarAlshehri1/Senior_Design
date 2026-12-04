@@ -1359,3 +1359,21 @@ def test_get_latest_transaction_explanations(
     assert request["json"] == {
         "transaction_ids": ["TX-EXPLAIN-001"],
     }
+
+
+def test_saved_anomaly_result_remains_distinct_from_combined_risk():
+    row = repository._to_database_row(make_transaction())
+    result = repository._from_database_row(
+        row,
+        persisted_anomaly_score={"ai_score": 12.0, "threshold": 90.6, "is_anomalous": False},
+        processing_status="COMPLETED",
+    )
+    assert result["ai_score"] == 12.0
+    assert result["anomaly"] == {"threshold": 90.6, "is_anomalous": False}
+    pending = repository._from_database_row(
+        row,
+        persisted_anomaly_score={"ai_score": 99.0, "threshold": 90.6, "is_anomalous": True},
+        processing_status="PROCESSING",
+    )
+    assert pending["ai_score"] is None
+    assert "anomaly" not in pending

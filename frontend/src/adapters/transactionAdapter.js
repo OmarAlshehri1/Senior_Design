@@ -107,6 +107,8 @@ export function adaptTransaction(payload) {
     ruleStatus: RULE_STATUS_MAP[payload.rule_status] ?? null,
     ruleScore: nullableNumber(payload.rule_score),
     aiScore: nullableNumber(payload.ai_score),
+    anomaly: payload.anomaly ?? null,
+    unscoredReason: payload.unscored_reason ?? payload.ai_unavailable_reason ?? null,
     riskScore: nullableNumber(payload.risk_score),
     riskLevel: RISK_LEVEL_MAP[payload.risk_level] ?? null,
     dataQuality: {

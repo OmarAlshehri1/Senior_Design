@@ -1,3 +1,4 @@
+import NotificationSoundControl from './NotificationSoundControl.jsx';
 import DateTime from './DateTime.jsx';
 import { useCallback, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -100,6 +101,7 @@ export default function Topbar({ mobileNavOpen, onMenuToggle, menuButtonRef, ide
           <strong><DateTime value={lastUpdated} timeOnly showZone /></strong>
           {live && <span className="sr-only">{live.description}</span>}
         </span>
+        <NotificationSoundControl />
         <div className="notification-center-anchor">
           <button ref={notificationButtonRef} type="button"
             className={`topbar-icon-btn notification-center-trigger${badge ? ' has-unread' : ''}${notificationsOpen ? ' is-open' : ''}`}

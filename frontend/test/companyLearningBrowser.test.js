@@ -9,7 +9,7 @@ import {deflateRawSync} from 'node:zlib';
 import {chromePath,launchFixtureBrowser} from './fixtures/cdpBrowser.js';
 function crc32(data){let crc=0xffffffff;for(const byte of data){crc^=byte;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;}
 function zip(files){let offset=0;const entries=[],directory=[];for(const [name,xml]of Object.entries(files)){const n=Buffer.from(name),body=Buffer.from(xml),compressed=deflateRawSync(body),crc=crc32(body);const h=Buffer.alloc(30);h.writeUInt32LE(0x04034b50);h.writeUInt16LE(20,4);h.writeUInt16LE(8,8);h.writeUInt32LE(crc,14);h.writeUInt32LE(compressed.length,18);h.writeUInt32LE(body.length,22);h.writeUInt16LE(n.length,26);entries.push(h,n,compressed);const c=Buffer.alloc(46);c.writeUInt32LE(0x02014b50);c.writeUInt16LE(20,4);c.writeUInt16LE(20,6);c.writeUInt16LE(8,10);c.writeUInt32LE(crc,16);c.writeUInt32LE(compressed.length,20);c.writeUInt32LE(body.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);directory.push(c,n);offset+=h.length+n.length+compressed.length;}const central=Buffer.concat(directory),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(Object.keys(files).length,8);end.writeUInt16LE(Object.keys(files).length,10);end.writeUInt32LE(central.length,12);end.writeUInt32LE(offset,16);return Buffer.concat([...entries,central,end]);}
-test('local browser: CSV/XLSX company profile, paced states, cancellation and privacy isolation', {skip:!existsSync(chromePath),timeout:60000},async()=>{
+test('local browser: CSV/XLSX company profile, real completion, cancellation and privacy isolation', {skip:!existsSync(chromePath),timeout:60000},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'company-history-'));let s;
  try{
   const csv=join(dir,'history.csv'),xlsx=join(dir,'history.xlsx'),invalid=join(dir,'invalid.csv'),corrupt=join(dir,'corrupt.xlsx');
@@ -24,7 +24,7 @@ test('local browser: CSV/XLSX company profile, paced states, cancellation and pr
   await cdp('Page.navigate',{url:`${s.origin}/ai-model`});await waitFor("document.querySelector('.model-active-strip .badge')?.textContent==='Ready'");
   assert.equal(await evaluate("document.querySelector('.model-all-details').open"),false);
   const before=await evaluate("window.fixture.calls.filter(c=>c.method!=='GET').length");
-  await upload(csv);await waitFor("document.body.innerText.includes('Reading transactions…')");await waitFor("document.body.innerText.includes('Learning company patterns…')");await waitFor("document.body.innerText.includes('Preparing profile…')");await waitFor("document.body.innerText.includes('Company profile ready')");
+  await upload(csv);await waitFor("document.body.innerText.includes('Company profile ready')");
   const result=await evaluate("document.querySelector('.company-profile').innerText");assert.match(result,/Historical transactions\s*5/);assert.match(result,/Vendors learned\s*3/);assert.match(result,/SAR 200\.00/);assert.match(result,/Alpha/);assert.equal(await evaluate("document.querySelectorAll('.company-profile-chart').length"),2,'vendor activity and amount distribution');assert.match(result,/Vendor activity[\s\S]*Amount distribution/);
   assert.equal(await evaluate("window.fixture.calls.filter(c=>c.method!=='GET').length"),before,'local profile performs no writes');
   assert.equal(await evaluate("Object.values(localStorage).some(value=>value.includes('Alpha'))"),false);
@@ -34,7 +34,8 @@ test('local browser: CSV/XLSX company profile, paced states, cancellation and pr
   await evaluate("window.originalInflater=window.DecompressionStream;window.DecompressionStream=class {constructor(){throw new TypeError('unsupported')}}");
   await upload(xlsx);await waitFor("document.querySelector('.company-learning [role=alert]')?.innerText.includes('Export the sheet as CSV')");await evaluate("window.DecompressionStream=window.originalInflater;delete window.originalInflater");
   await upload(invalid);await waitFor("document.querySelector('.company-learning [role=alert]')");assert.equal(await evaluate("!!document.querySelector('.company-profile')"),false);
-  await upload(csv);await waitFor("document.body.innerText.includes('Reading transactions…')");await evaluate("[...document.querySelectorAll('button')].find(el=>el.textContent==='Cancel').click()");await s.pause(2700);assert.equal(await evaluate("!!document.querySelector('.company-profile')"),false);
+  await evaluate("window.originalArrayBuffer=File.prototype.arrayBuffer;File.prototype.arrayBuffer=function(){return new Promise(resolve=>window.releaseRead=()=>window.originalArrayBuffer.call(this).then(resolve))}");
+  await upload(csv);await waitFor("document.querySelector('.company-learning-progress')");await evaluate("[...document.querySelectorAll('button')].find(el=>el.textContent==='Cancel').click();window.releaseRead();File.prototype.arrayBuffer=window.originalArrayBuffer");await s.pause(100);assert.equal(await evaluate("!!document.querySelector('.company-profile')"),false);
   await upload(csv);await waitFor("document.body.innerText.includes('Company profile ready')");await evaluate("window.fixture.change('sup')");await waitFor("!document.querySelector('.company-profile')");
   assert.deepEqual(s.browserErrors,[]);
  }finally{await s?.close();await rm(dir,{recursive:true,force:true});}

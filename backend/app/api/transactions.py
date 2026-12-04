@@ -542,6 +542,7 @@ async def create_transaction(
         "rule_status": rule_status,
         "rule_score": rule_score,
         "ai_score": ai_score,
+        "anomaly": {"threshold": anomaly_model.threshold, "is_anomalous": anomaly_model.is_anomalous(ai_score)} if ai_score is not None else None,
         "risk_score": risk_score,
         "risk_level": risk_level,
         "rule_results": rule_results,

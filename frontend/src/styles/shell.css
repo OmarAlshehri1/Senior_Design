@@ -237,3 +237,9 @@ button.notification-item-main:focus-visible { outline: none; box-shadow: inset 0
   .notification-center-progress::after { animation: none; width: 100%; opacity: 0.5; }
   .notification-center-trigger:active { transform: none; }
 }
+
+@media (max-width: 480px) {
+  /* Retain live connection text and sound controls without crowding the phone header. */
+  .updated-time > strong, .updated-time .live-status-label::after { display: none; }
+  .topbar-right { gap: 4px; }
+}

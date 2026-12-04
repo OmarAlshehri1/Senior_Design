@@ -10,6 +10,7 @@ import {
   liveTransactionError, liveTransactionService, newLiveTransactionId,
 } from '../services/liveTransaction.js';
 import './liveTransaction.css';
+import { LiveVendorField, LiveVendorHistory } from './LiveVendorField.jsx';
 
 const score = (value, missing = 'Unavailable') => value == null ? missing : `${value}/100`;
 const label = (value) => value == null ? 'Unavailable' : String(value).replaceAll('_', ' ');
@@ -153,12 +154,13 @@ export default function LiveTransactionDialog({ onClose, onCreated, alerts = [] 
               <strong>{example.label}</strong><small>{example.description}</small></button>)}</div>
           </fieldset>
           <div className="live-form-grid live-primary">
-            <Field {...props} name="vendor_name" title="Vendor" maxLength={150} inputRef={inputRef} />
+            <LiveVendorField {...props} inputRef={inputRef} />
             <label className="dialog-field"><span>Amount</span><span className="live-amount">
               <input name="amount" value={form.amount} type="number" min="0" step="any" inputMode="decimal" onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} />
               <span className="live-currency" aria-label={`Currency ${form.currency}`}>{form.currency || '—'}</span></span></label>
             <Field {...props} name="category" title="Category" maxLength={100} />
             <Field {...props} name="timestamp" title="Date and time" type="datetime-local" step="1" />
+            <LiveVendorHistory vendorId={form.vendor_id} vendorName={form.vendor_name} currency={form.currency} />
           </div>
           <details className="live-advanced"><summary>Advanced details <small>vendor ID, invoice, approval</small></summary>
             <div className="live-form-grid">

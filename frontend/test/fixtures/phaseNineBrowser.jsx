@@ -83,6 +83,7 @@ apiClient.get = async (path, options = {}) => {
   if (path.startsWith('/teams/')) return [];
   if (path === '/users') return { items: [], total: 0, page: 1, page_size: 100 };
   if (/^\/users\/[^/]+\/login-history$/.test(path)) return { items: [], total: 0, page: 1, page_size: 20 };
+  if (path.startsWith('/vendors/V-00')) return {vendor:{id:path.split('/').at(-1),name:'Preset supplier',monitoringStatus:'NORMAL'},transactions:[]};
   if (path === '/vendors/filter-options') return { search: false, statuses: ['NORMAL', 'WATCHLISTED', 'BLOCKED'] };
   if (path === '/vendors') return { items: vendors.slice(0, 5).map((v) => ({ id: v.vendor_id, vendorId: v.vendor_id, name: v.name, monitoringStatus: 'NORMAL', riskLevel: 'LOW', transactionCount: 3, totalTransactionValue: 900, activeAlerts: 0, openCases: 0, ruleViolations: 0 })), total: 5, page: 1, page_size: 25 };
   if (path.startsWith('/audit-scope/auditors/')) {

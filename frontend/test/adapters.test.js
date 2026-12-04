@@ -114,3 +114,10 @@ test('adapters do not mutate backend payloads', () => {
 
   assert.deepEqual(backendTransaction, original);
 });
+
+test('anomaly flags stay separate from combined risk, including a non-anomalous AI result', () => {
+  const tx = adaptTransaction({ ...backendTransaction, ai_score: 12, risk_score: 76, risk_level: 'HIGH', anomaly: { is_anomalous: false, threshold: 90.6 } });
+  assert.equal(tx.aiScore, 12); assert.equal(tx.riskScore, 76);
+  assert.equal(tx.anomaly.is_anomalous, false);
+  assert.equal(adaptTransaction({ ...backendTransaction, anomaly: undefined }).anomaly, null);
+});

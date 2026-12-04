@@ -34,10 +34,10 @@ export const LIVE_EXAMPLES = Object.freeze({
     amount: '2450.00', ...usd, created_by: 'AUD-04', approved_by: 'SUP-01', approver_role: 'SUPERVISOR', approval_limit: '10000', timestamp: localDateTimeInput() }) },
   approval: { label: 'Above approval limit', description: 'Amount entered above the approver’s recorded limit.', fields: () => ({
     vendor_name: 'CDW GOVERNMENT, LLC.', vendor_id: 'V-0000834', invoice_number: invoice('PVCI26'), category: 'IT equipment',
-    amount: '18750.00', ...usd, created_by: 'AUD-06', approved_by: 'SUP-01', approver_role: 'SUPERVISOR', approval_limit: '10000', timestamp: localDateTimeInput() }) },
+    amount: '198415.65', ...usd, created_by: 'AUD-06', approved_by: 'SUP-01', approver_role: 'SUPERVISOR', approval_limit: '10000', timestamp: localDateTimeInput() }) },
   vendor: { label: 'Unregistered supplier', description: 'Supplier ID that is not in the approved-vendor registry.', fields: () => ({
     vendor_name: 'NORTHLINE TRADING SERVICES', vendor_id: 'V-9900417', invoice_number: invoice('NTS-'), category: 'Consulting',
-    amount: '9800.00', ...usd, created_by: 'AUD-09', approved_by: 'SUP-02', approver_role: 'SUPERVISOR', approval_limit: '25000', timestamp: localDateTimeInput() }) },
+    amount: '21269.62', ...usd, created_by: 'SUP-01', approved_by: 'SUP-01', approver_role: 'SUPERVISOR', approval_limit: '10000', timestamp: localDateTimeInput() }) },
   combined: { label: 'Multiple control issues', description: 'Self-approved, above limit, unregistered supplier.', fields: () => ({
     vendor_name: 'BRIGHTPATH LOGISTICS GROUP', vendor_id: 'V-9900583', invoice_number: invoice('BPL-'), category: 'Logistics',
     amount: '86400.00', ...usd, created_by: 'SUP-02', approved_by: 'SUP-02', approver_role: 'SUPERVISOR', approval_limit: '25000', timestamp: localDateTimeInput() }) },

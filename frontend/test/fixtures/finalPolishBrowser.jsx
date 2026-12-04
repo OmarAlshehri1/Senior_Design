@@ -10,7 +10,7 @@ const ruleNames = ['Segregation of Duties','Approval Limits','Duplicate Payments
 const keys = ['segregation_of_duties','approval_limits','duplicate_payment','invoice_splitting','ghost_vendors'];
 const tx = {id:'TX-0001',vendor_name:'Northwind Office Supply and Maintenance Company',vendor_id:'V-A',amount:1250.5,currency:'SAR',category:'Office Supplies',timestamp:date,
   created_by:'employee-1',approved_by:'manager-2',approver_role:'Manager',approval_limit:1000,invoice_number:'INV-2026-001',
-  rule_status:'FAILED',rule_score:80,ai_score:70,risk_score:76,risk_level:'HIGH',data_quality_status:'COMPLETE',missing_fields:[],
+  rule_status:'REVIEW',rule_score:80,ai_score:70,risk_score:76,risk_level:'HIGH',data_quality_status:'COMPLETE',missing_fields:[],
   explanation:'Approval limit exceeded; unusual pattern requires review.',rule_results:keys.map((rule_key,i)=>({rule_key,status:i===1?'FAILED':'PASSED',detail:i===1?'Amount exceeds the approval limit.':'Control passed.'}))};
 const record = {id:'local-row',record_id:'HIST-0001',source_id:'acme-upload-2026',vendor_name:tx.vendor_name,amount:1250.5,currency:'SAR',category:'Office Supplies',source_date:'2026-11-28',transaction_timestamp:date,received_at:date,evaluated_at:date,processing_status:'COMPLETED',rule_score:80,ai_score:70,risk_score:76,risk_level:'HIGH',coverage:{evaluated:5,total:5},invoice_number:'INV-2026-001',time_basis:'SOURCE_DATE',rules:tx.rule_results};
 const user={id:'ali',name:'Ali Auditor',email:'ali@example.test',role:'AUDITOR',accountStatus:'ACTIVE',lastLoginAt:date,failedSignInAttempts:0,createdAt:date};

@@ -86,15 +86,15 @@ test('local browser: live creation, roles, pending response, errors, refresh, no
       await cdp('Page.navigate', { url: `${origin}/__phase2?role=${role}` });
       await waitFor("document.body.innerText.includes('Run live transaction')");
       await click('Run live transaction');
-      await waitFor("document.querySelector('[role=dialog] input[name=vendor_name]')");
+      await waitFor("document.querySelector('[role=dialog] input[name=vendor_search]')");
       // The stored ID keeps live provenance; it is an advanced detail, not a primary field.
       assert.match(await evaluate("document.querySelector('input[name=id]').value"), /^EXPO-\d{8}-/);
-      assert.equal(await evaluate("document.activeElement.name"), 'vendor_name');
+      assert.equal(await evaluate("document.activeElement.name"), 'vendor_search');
       if (role === 'SUPERVISOR') await click('Close');
     }
     await responsive('editing');
     // EXPO form: four primary inputs; rule-specific details are collapsed under Advanced details.
-    assert.equal(await evaluate("['vendor_name','amount','category','timestamp'].every(name => document.querySelector(`input[name=${name}]`)?.checkVisibility())"), true);
+    assert.equal(await evaluate("['vendor_search','amount','category','timestamp'].every(name => document.querySelector(`input[name=${name}]`)?.checkVisibility())"), true);
     assert.equal(await evaluate("document.querySelector('.live-advanced').open"), false);
     assert.equal(await evaluate("['vendor_id','invoice_number','created_by','approved_by','approver_role','approval_limit'].some(name => document.querySelector(`input[name=${name}]`).checkVisibility())"), false);
     // Missing inputs are explained before submission and nothing can be sent.
@@ -104,7 +104,7 @@ test('local browser: live creation, roles, pending response, errors, refresh, no
     // A preset fills a complete, valid transaction in one click; no request is sent.
     await evaluate("document.querySelector('.live-example').click()");
     await waitFor("document.querySelector('input[name=amount]').value === '2450.00'");
-    assert.equal(await evaluate("['timestamp','vendor_id','vendor_name','invoice_number','category','amount','currency','created_by','approved_by','approver_role','approval_limit'].every(name => document.querySelector(`input[name=${name}]`).value.trim() !== '')"), true);
+    assert.equal(await evaluate("['timestamp','vendor_id','invoice_number','category','amount','currency','created_by','approved_by','approver_role','approval_limit'].every(name => document.querySelector(`input[name=${name}]`).value.trim() !== '')"), true);
     assert.match(await evaluate("document.querySelector('.live-readiness').innerText"), /Ready[\s\S]*all five controls and the AI score/);
     assert.doesNotMatch(await evaluate("document.querySelector('.live-examples').innerText"), /guaranteed|high risk|medium risk/i);
     assert.equal(await posts(), 0);
@@ -114,7 +114,9 @@ test('local browser: live creation, roles, pending response, errors, refresh, no
     assert.match(await evaluate("document.querySelector('.live-readiness').innerText"), /scores USD payments only/);
     assert.equal(await evaluate("document.querySelector('[role=dialog] button[type=submit]').disabled"), true);
     await setInput('currency', 'USD');
-    await setInput('id', 'ENTERED-ID'); await setInput('vendor_name', 'Entered supplier');
+    await setInput('id', 'ENTERED-ID'); await setInput('vendor_search', 'Entered');
+    await waitFor("document.querySelector('select[aria-label=\"Select vendor\"] option[value=\"V-ENTERED\"]')");
+    await evaluate(`(() => { const select = document.querySelector('select[aria-label="Select vendor"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'V-ENTERED'); select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await setInput('amount', '25.75');
     await setInput('category', 'Entered category'); await setInput('invoice_number', 'INPUT-INVOICE');
     await evaluate("window.fixture.hold = true");

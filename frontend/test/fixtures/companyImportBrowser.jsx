@@ -27,10 +27,11 @@ apiClient.get = async (path, options) => {
   if (f.delay) await new Promise((resolve) => setTimeout(resolve, f.delay));
   if (path.endsWith('/capabilities')) return { enabled: path !== '/payments-model-review/capabilities', max_rows: 50000, max_bytes: 26214400 };
   if (path.endsWith('/sources')) return { items: [{ id: 'company-a', active: true }, { id: 'company-b', active: true }] };
-  if (path === '/company-imports/history') return { profiles: [], items: [] };
+  if (path === '/company-imports/history') return { profiles: [], items: f.saved ? [{id:'local-batch',filename:'existing.xlsx',inserted:20,duplicates:3,confirmed_at:'2026-12-04T16:00:00Z'}] : [] };
   if (path.endsWith('/progress')) {
+    if (f.progressStatus) throw Object.assign(new Error('Session expired'), {status:f.progressStatus});
     if (f.failProgress) throw new Error('Progress temporarily offline');
-    return { id: 'local-batch', total: 23, inserted: 20, duplicates: 3, completed: 23 - f.pending, pending: f.pending, blocked: 0, rejected: 0 };
+    return { id: 'local-batch', confirmed: true, total: 23, inserted: 20, duplicates: 3, completed: 23 - f.pending, pending: f.pending, blocked: 0, rejected: 0 };
   }
   if (path === '/feed-review/transactions') {
     if (f.failList) throw new Error('Feed temporarily offline');

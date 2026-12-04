@@ -78,6 +78,7 @@ export function createApiClient({ baseUrl, fetchImpl = globalThis.fetch, getToke
 
   async function send(method, path, options, file = false) {
     const headers = { Accept: file ? '*/*' : 'application/json', ...options.headers };
+    const sessionAtStart = getSession?.();
     const accessToken = getToken?.();
     if (accessToken && !headers.Authorization) headers.Authorization = `Bearer ${accessToken}`;
     const requestOptions = { method, headers, signal: options.signal };
@@ -93,20 +94,32 @@ export function createApiClient({ baseUrl, fetchImpl = globalThis.fetch, getToke
     let requestAccessToken = accessToken;
     let response = await fetchImpl(url, requestOptions);
     const authRoute = /\/auth\/(login|refresh|exchange|password-reset|unlock-request)$/.test(path);
-    if (response.status === 401 && !authRoute && getToken?.() !== accessToken) return { response, file };
-    if (response.status === 401 && !authRoute && getSession?.()?.refresh_token) {
-      try {
-        const renewed = await refreshSession();
-        if (renewed?.access_token) {
-          requestAccessToken = renewed.access_token;
-          const retryHeaders = { ...headers, Authorization: `Bearer ${renewed.access_token}` };
-          response = await fetchImpl(url, { ...requestOptions, headers: retryHeaders });
+    if (response.status === 401 && !authRoute) {
+      let renewed;
+      if (getToken?.() !== accessToken) {
+        // A late response for the previous token must not expire the renewed
+        // session. Never replay an old user's request under another identity.
+        const current = getSession?.();
+        if (!sessionAtStart?.user?.id || current?.user?.id !== sessionAtStart.user.id
+          || current?.user?.role !== sessionAtStart.user.role) return { response, file };
+        renewed = current;
+      } else if (getSession?.()?.refresh_token) {
+        try {
+          renewed = await refreshSession();
+        } catch (error) {
+          // A network/provider outage does not prove credentials are invalid.
+          if ([401, 403].includes(error?.status) && getToken?.() === requestAccessToken) clearSession?.();
+          throw error;
         }
-      } catch {
-        if (getToken?.() === requestAccessToken) clearSession?.();
       }
+      if (renewed?.access_token) {
+        if (options.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+        requestAccessToken = renewed.access_token;
+        response = await fetchImpl(url, { ...requestOptions,
+          headers: { ...headers, Authorization: `Bearer ${renewed.access_token}` } });
+      }
+      if (response.status === 401 && getToken?.() === requestAccessToken) clearSession?.();
     }
-    if (response.status === 401 && !authRoute && getToken?.() === requestAccessToken) clearSession?.();
     return { response, file };
   }
 

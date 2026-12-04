@@ -184,6 +184,12 @@ def _from_database_row(
         ),
     }
 
+    if persisted_anomaly_score is not None and transaction["ai_score"] is not None:
+        transaction["anomaly"] = {
+            "threshold": persisted_anomaly_score.get("threshold"),
+            "is_anomalous": persisted_anomaly_score.get("is_anomalous"),
+        }
+
     if "dataset_id" in row:
         transaction["dataset"] = {
             "id": row["dataset_id"], "label": row.get("dataset_label"),
@@ -195,6 +201,7 @@ def _from_database_row(
         transaction["processing_status"] = processing_status
         if processing_status != "COMPLETED":
             transaction["ai_score"] = None
+            transaction.pop("anomaly", None)
             transaction["explanation"] = None
             return transaction
 

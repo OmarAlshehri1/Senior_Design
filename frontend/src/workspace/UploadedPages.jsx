@@ -1,3 +1,4 @@
+import AssessmentSummary, { AccountingOverview } from '../components/AssessmentSummary.jsx';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import useAuthorization from '../auth/useAuthorization.js';
@@ -94,7 +95,7 @@ function UploadedTransactionDetail({ sourceId, id, onClose }) {
   }, [sourceId, id, retry]);
   useEffect(() => { ref.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); }, [id]);
   const model = detail ? adaptFeedTransaction(detail) : null;
-  return <div ref={ref}><Panel id="uploaded-detail-heading" title={model ? model.reference : 'Transaction details'} className="feed-review-detail"
+  return <div ref={ref} className="uploaded-detail-anchor"><Panel id="uploaded-detail-heading" title={model ? model.reference : 'Transaction details'} className="feed-review-detail"
     actions={<button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Close details</button>}>
     {error ? <ErrorState compact title="Details unavailable." message={error} onRetry={() => setRetry((value) => value + 1)} />
       : !model ? <LoadingState compact message="Loading details…" />
@@ -111,8 +112,8 @@ function UploadedTransactionDetail({ sourceId, id, onClose }) {
           </dl>
           {detail.ai_score != null && detail.risk_score == null && <p className="muted">Combined risk is unavailable until all five controls can be evaluated.</p>}
           {detail.unscored_reason && <p className="muted">Scoring reason: {label(detail.unscored_reason)}</p>}
-          <section aria-labelledby="uploaded-detail-controls"><h3 id="uploaded-detail-controls" className="feed-review-subheading">Accounting controls</h3>
-            <ul className="feed-review-controls">{(detail.rules || []).map((rule) => <li key={rule.rule_key}>
+          <AssessmentSummary assessment={detail} /><section aria-labelledby="uploaded-detail-controls"><h3 id="uploaded-detail-controls" className="feed-review-subheading">Accounting Rules Evaluation</h3>
+            <AccountingOverview rules={detail.rules} ruleScore={detail.rule_score} ruleStatus={detail.rule_status} /><ul className="feed-review-controls">{(detail.rules || []).map((rule) => <li key={rule.rule_key}>
               <span>{UPLOADED_RULES[rule.rule_key] ?? label(rule.rule_key)}</span>
               <Badge tone={rule.status === 'FAILED' ? 'high' : rule.status === 'PASSED' ? 'low' : 'neutral'}>{label(rule.status)}</Badge>
               {rule.detail && <p>{rule.detail}</p>}

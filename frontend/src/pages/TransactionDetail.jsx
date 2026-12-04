@@ -1,3 +1,4 @@
+import AssessmentSummary from '../components/AssessmentSummary.jsx';
 import DateTime from '../components/DateTime.jsx';
 import { formatDate } from '../utils/dateTime.js';
 import { useEffect, useState } from 'react';
@@ -100,35 +101,42 @@ export default function TransactionDetail() {
   const location = useLocation();
   const [linkedAlert, setLinkedAlert] = useState(null);
   const alert = (linkedAlert?.ownerId === user?.id && linkedAlert?.alert?.transactionId === id ? linkedAlert.alert : null) ?? getAlertForTransaction(id) ?? (user?.id && location.state?.alertOwnerId === user.id && location.state?.alert?.transactionId === id ? location.state.alert : null);
+  const reviewScope = `${user?.id ?? ''}:${id}`;
+  const alertReviewScope = `${user?.id ?? ''}:${alert?.id ?? ''}`;
   const [reviewHistory, setReviewHistory] = useState([]);
+  const [reviewHistoryScope, setReviewHistoryScope] = useState(null);
+  const [alertHistoryScope, setAlertHistoryScope] = useState(null);
+  const reviewReady = reviewHistoryScope === reviewScope;
+  const currentReviewHistory = reviewReady ? reviewHistory : [];
   const [alertReviewHistory, setAlertReviewHistory] = useState([]);
   const [reviewNote, setReviewNote] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewError, setReviewError] = useState('');
   const canReview = hasPermission(effectiveRole, PERMISSIONS.REVIEW_TRANSACTIONS);
+  const reviewDetailReady = !authoritative || (detailState.id === id && detailState.status === TRANSACTION_DETAIL_STATES.SUCCESS && detailState.revision === dataRevision);
 
   useEffect(() => {
     let active = true;
-    setReviewHistory([]); setReviewError('');
-    if (authoritative && (detailState.id !== id || detailState.status !== TRANSACTION_DETAIL_STATES.SUCCESS || detailState.revision !== dataRevision)) return undefined;
+    setReviewError('');
+    if (!reviewDetailReady) return undefined;
     auditService.getReviewHistory('TRANSACTION', id).then((result) => {
-      if (active) setReviewHistory(result.items ?? []);
+      if (active) { setReviewHistory(result.items ?? []); setReviewHistoryScope(reviewScope); }
     }).catch((error) => {
       if (active) setReviewError(error?.message || 'Review history is unavailable.');
     });
     return () => { active = false; };
-  }, [id, authoritative, detailState.status, detailState.revision, dataRevision]);
+  }, [id, reviewDetailReady, dataRevision, reviewScope]);
 
   useEffect(() => {
     let active = true;
     if (!alert?.id) { setAlertReviewHistory([]); return () => { active = false; }; }
     auditService.getReviewHistory('ALERT', alert.id).then((result) => {
-      if (active) setAlertReviewHistory(result.items ?? []);
+      if (active) { setAlertReviewHistory(result.items ?? []); setAlertHistoryScope(alertReviewScope); }
     }).catch((error) => {
       if (active) setReviewError(error?.message || 'Alert review history is unavailable.');
     });
     return () => { active = false; };
-  }, [alert?.id]);
+  }, [alert?.id, alertReviewScope]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -189,10 +197,10 @@ export default function TransactionDetail() {
     ? getRiskLevel(alert.riskScore) ?? 'Not available'
     : null;
   const dataQuality = getTransactionDataQuality(transaction);
-  const accountability = createReviewAccountability(reviewHistory);
-  const reviewRecords = [...reviewHistory, ...alertReviewHistory]
+  const accountability = createReviewAccountability(currentReviewHistory);
+  const reviewRecords = [...currentReviewHistory, ...(alertHistoryScope === alertReviewScope ? alertReviewHistory : [])]
     .sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp));
-  const reviewState = accountability.reviewedAt ? 'Reviewed' : 'Not Reviewed';
+  const reviewState = reviewReady ? (accountability.reviewedAt ? 'Reviewed' : 'Not Reviewed') : reviewError ? 'Unavailable' : 'Loading…';
   const alertReviewState = alert?.status === 'Reviewed' ? 'Reviewed' : 'Not Reviewed';
   const hasVendor = typeof transaction.vendor === 'string' && transaction.vendor.trim();
   const hasVendorId = transaction.vendorId !== null
@@ -201,20 +209,20 @@ export default function TransactionDetail() {
 
   const refreshReviewHistory = async () => {
     const result = await auditService.getReviewHistory('TRANSACTION', transaction.id);
-    setReviewHistory(result.items ?? []);
+    setReviewHistory(result.items ?? []); setReviewHistoryScope(reviewScope);
   };
 
   const refreshAlertReviewHistory = async () => {
     if (!alert?.id) return;
     const result = await auditService.getReviewHistory('ALERT', alert.id);
-    setAlertReviewHistory(result.items ?? []);
+    setAlertReviewHistory(result.items ?? []); setAlertHistoryScope(alertReviewScope);
   };
 
   const handleTransactionReview = async () => {
     setReviewBusy(true);
     setReviewError('');
     try {
-      const latestState = reviewHistory.find((record) => ['REVIEWED', 'REOPENED'].includes(record.action));
+      const latestState = currentReviewHistory.find((record) => ['REVIEWED', 'REOPENED'].includes(record.action));
       const action = latestState?.action === 'REVIEWED' ? 'REOPENED' : 'REVIEWED';
       await auditService.recordReview('TRANSACTION', transaction.id, action);
       await refreshReviewHistory();
@@ -286,7 +294,7 @@ export default function TransactionDetail() {
             {alert && <button className="btn btn-secondary" type="button" onClick={handleAlertReview} disabled={reviewBusy}>
               {alertReviewState === 'Reviewed' ? 'Reopen Alert Review' : 'Mark Alert Reviewed'}
             </button>}
-            <button className="btn btn-primary" type="button" onClick={handleTransactionReview} disabled={reviewBusy}>
+            <button className="btn btn-primary" type="button" onClick={handleTransactionReview} disabled={reviewBusy || !reviewReady}>
               {reviewState === 'Reviewed' ? 'Reopen Transaction Review' : 'Mark Transaction Reviewed'}
             </button>
           </div>}
@@ -311,7 +319,7 @@ export default function TransactionDetail() {
 
       <div className="detail-layout">
         <div className="detail-main">
-          <Panel id="risk-summary-heading" title="Risk assessment" description="60% rules + 40% AI">
+          <Panel id="risk-summary-heading" title="Combined Risk" description="60% rules + 40% AI">
             <div className="risk-assessment">
               <div className={`risk-score-hero tone-${tone}`}>
                 <span>Final risk score</span>
@@ -330,8 +338,11 @@ export default function TransactionDetail() {
             </div>
           </Panel>
 
-          <Panel id="audit-results-heading" title="Audit rule results" flush
-            description={evaluatedRules ? `${failedRules} of ${evaluatedRules} evaluated rules failed.` : 'No rule results were recorded.'}>
+          <Panel id="ai-assessment-heading" title="AI Assessment">
+            <AssessmentSummary assessment={{ ai_score: transaction.aiScore, anomaly: transaction.anomaly, unscored_reason: transaction.unscoredReason, explanation: transaction.riskExplanation }} includeCombined={false} heading={false} />
+          </Panel>
+          <Panel id="audit-results-heading" title="Accounting Rules Evaluation" flush
+            description={evaluatedRules ? `${failedRules} failed · ${evaluatedRules - failedRules} passed · ${5 - evaluatedRules} not evaluated · Overall: ${transaction.ruleStatus ?? 'Unavailable'}.` : 'No rule results were recorded.'}>
             <ul className="rule-results">
               {ruleResults.map(({ key, label, result }) => {
                 const status = displayValue(result?.status);
@@ -342,7 +353,13 @@ export default function TransactionDetail() {
                     <span className="rule-result-icon" aria-hidden="true">{isPassed ? '✓' : isFailed ? '!' : '–'}</span>
                     <div className="rule-result-copy">
                       <h3>{label}</h3>
-                      <p>{displayValue(result?.detail)}</p>
+                      <p>{displayValue(result?.detail, isFailed ? ({
+                        segregationOfDuties: 'Creator and approver did not satisfy the segregation-of-duties control.',
+                        approvalLimit: 'The amount exceeded the approval limit used by this control.',
+                        duplicatePayment: 'This payment matched the duplicate-payment criteria.',
+                        invoiceSplitting: 'Related payments triggered the invoice-splitting control.',
+                        ghostVendor: 'The supplier did not pass the approved-vendor checks.',
+                      })[key] : isPassed ? 'Control passed.' : 'No control explanation was returned.')}</p>
                     </div>
                     <Badge tone={isFailed ? 'high' : isPassed ? 'low' : 'neutral'}>{status}</Badge>
                   </li>

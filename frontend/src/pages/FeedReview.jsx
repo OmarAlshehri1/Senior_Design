@@ -1,3 +1,4 @@
+import AssessmentSummary, { AccountingOverview } from '../components/AssessmentSummary.jsx';
 import { formatTimestamp } from '../utils/dateTime.js';
 import { Fragment, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -163,7 +164,7 @@ export default function FeedReview({ workspaceSource = null }) {
               {detail.ai_score != null && <p className="muted">Anomaly score, not fraud probability.</p>}
               {detail.ai_score != null && detail.risk_score == null && <p>Combined risk is unavailable until all five audit checks can be evaluated.</p>}
               {detail.unscored_reason && <p>Scoring reason: {detail.unscored_reason}</p>}
-              <ul className="feed-rule-evidence">{(detail.rules || []).map(rule=><li key={rule.rule_key}><strong>{readable(rule.rule_key)}</strong><Badge tone={rule.status === 'FAILED' ? 'high' : rule.status === 'PASSED' ? 'low' : 'neutral'}>{readable(rule.status)}</Badge><p>{rule.detail}</p>{rule.gate_reasons?.length > 0 && <p>{rule.gate_reasons.join(', ')}</p>}</li>)}</ul>
+              <AssessmentSummary assessment={detail} /><h3>Accounting Rules Evaluation</h3><AccountingOverview rules={detail.rules} ruleScore={detail.rule_score} ruleStatus={detail.rule_status} /><ul className="feed-rule-evidence">{(detail.rules || []).map(rule=><li key={rule.rule_key}><strong>{readable(rule.rule_key)}</strong><Badge tone={rule.status === 'FAILED' ? 'high' : rule.status === 'PASSED' ? 'low' : 'neutral'}>{readable(rule.status)}</Badge><p>{rule.detail}</p>{rule.gate_reasons?.length > 0 && <p>{rule.gate_reasons.join(', ')}</p>}</li>)}</ul>
               <details className="feed-technical"><summary>Technical details</summary><dl className="feed-detail-facts"><div><dt>Source</dt><dd>{detail.source_id || source}</dd></div><div><dt>Category</dt><dd>{detail.category || 'Uncategorized'}</dd></div><div><dt>Original date</dt><dd>{detail.source_date || time(detail.transaction_timestamp)}</dd></div><div><dt>Arrival time</dt><dd>{time(detail.received_at)}</dd></div><div><dt>Processing</dt><dd>{detail.processing_status || 'Unavailable'}</dd></div><div><dt>Invoice</dt><dd>{detail.invoice_number || 'Unavailable'}</dd></div><div><dt>Evaluated</dt><dd>{time(detail.evaluated_at)}</dd></div><div><dt>Clock</dt><dd>{detail.time_basis || 'Unavailable'}</dd></div></dl>{modelCapability?.inline_diagnostics && canReviewModel && <PaymentsModelDiagnostic detail={detail} />}</details>
             </>}
           </Panel>

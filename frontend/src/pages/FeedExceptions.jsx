@@ -1,3 +1,4 @@
+import AssessmentSummary, { AccountingOverview } from '../components/AssessmentSummary.jsx';
 import { formatDateOnly, formatTimestamp } from '../utils/dateTime.js';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { apiClient } from '../services/apiClient.js';
@@ -134,8 +135,8 @@ export default function FeedExceptions({ source }) {
           <div><dt>Assigned team</dt><dd>{teamName(detail.review.team_id)}</dd></div>
           <div><dt>Original date</dt><dd>{detail.source_date ? formatDateOnly(detail.source_date) : 'Unavailable'}</dd></div>
         </dl>
-        <section aria-labelledby="feed-review-controls"><h3 id="feed-review-controls" className="feed-review-subheading">Accounting controls</h3>
-          <ul className="feed-review-controls">{detail.rules.map((rule) => <li key={rule.rule_key}>
+        <AssessmentSummary assessment={detail} /><section aria-labelledby="feed-review-controls"><h3 id="feed-review-controls" className="feed-review-subheading">Accounting Rules Evaluation</h3>
+          <AccountingOverview rules={detail.rules} ruleScore={detail.rule_score} ruleStatus={detail.rule_status} /><ul className="feed-review-controls">{detail.rules.map((rule) => <li key={rule.rule_key}>
             <span>{ruleName(rule.rule_key)}</span>
             <Badge tone={rule.status === 'FAILED' ? 'high' : rule.status === 'PASSED' ? 'low' : 'neutral'}>{label(rule.status)}</Badge>
             {rule.detail && <p>{rule.detail}</p>}

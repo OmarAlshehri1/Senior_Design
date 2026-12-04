@@ -88,3 +88,5 @@
 .workspace-help .workspace-context { margin: 4px 0 10px; }
 .workspace-select > label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); }
 @media (max-width: 767px) { .workspace-help { margin-left: 0; } .workspace-bar .workspace-return { min-height: 44px; } }
+
+.uploaded-detail-anchor { scroll-margin-top: calc(var(--topbar-height, 64px) + 16px); }

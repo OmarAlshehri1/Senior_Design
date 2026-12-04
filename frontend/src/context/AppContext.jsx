@@ -1,3 +1,4 @@
+import { notificationSound } from '../notifications/notificationSound.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppContext from './contextStore';
 import useAuthorization from '../auth/useAuthorization.js';
@@ -114,6 +115,7 @@ function AppState({ children }) {
         // The first response for this identity is the baseline; only later
         // authoritative additions are announced.
         const fresh = notificationDetector.current.observe(result.items);
+        notificationSound.playFresh(fresh);
         // Confirmed risk alerts lead the page-top warning; everything else keeps the toast.
         if (fresh.some(isRiskWarningNotification)) setRiskWarning((current) => nextRiskWarning(current, fresh));
         const content = liveToastContent(fresh.filter((item) => !isRiskWarningNotification(item)));

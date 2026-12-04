@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../services/apiClient.js';
+import { followCompanyImport } from '../services/companyImportProgress.js';
 import { IMPORT_FIELDS, createImportMapping } from '../services/companyImportMapping.js';
 import { autoMapUpload } from '../services/companyImportAutoMap.js';
 import { readable } from '../components/feed/FeedResults.jsx';
@@ -11,7 +12,9 @@ import { useWorkspace } from '../workspace/WorkspaceProvider.jsx';
 import './feedReview.css';
 import './companyImports.css';
 
-const message = (e) => e?.status === 409
+const message = (e) => e?.status === 401
+  ? 'Your session has expired. Sign in again, then open Import Transactions to continue viewing the saved import. Server processing is not cancelled.'
+  : e?.status === 409
   ? 'A transaction reference in this file already exists with different data. Nothing was imported.'
   : e?.status === 422 ? `${e.message || 'The file could not be validated.'}`
     : e?.message || 'The import service is unavailable. Try again.';
@@ -44,6 +47,11 @@ export default function CompanyImports() {
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const run = useRef(0);
+  const followController = useRef(null);
+  const [history, setHistory] = useState([]);
+  const [historyError, setHistoryError] = useState('');
+  const [historyRetry, setHistoryRetry] = useState(0);
+  const [connected, setConnected] = useState(true);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,10 +68,18 @@ export default function CompanyImports() {
     })();
     return () => { controller.abort(); };
   }, [retry]);
-  useEffect(() => () => { run.current += 1; }, []);
+  useEffect(() => () => { run.current += 1; followController.current?.abort(); }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setHistory([]); setHistoryError('');
+    if (available && source) apiClient.get('/company-imports/history', { query: { source_id: source }, signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setHistory(value.items.filter(item => item.confirmed_at)); })
+      .catch(e => { if (!controller.signal.aborted) setHistoryError(message(e)); });
+    return () => controller.abort();
+  }, [available, source, historyRetry]);
 
   const busy = Boolean(stage);
-  const reset = () => { run.current += 1; setUpload(null); setMapping(null); setStage(''); setProgress(null); setAttention(null); setReviewing(false); setError(''); };
+  const reset = () => { followController.current?.abort(); run.current += 1; setConnected(true); setUpload(null); setMapping(null); setStage(''); setProgress(null); setAttention(null); setReviewing(false); setError(''); };
 
   // Validate → import → follow processing → make the file active → Dashboard.
   async function analyze(currentUpload, proposed) {
@@ -91,29 +107,38 @@ export default function CompanyImports() {
       setStage('importing');
       await apiClient.post(`/company-imports/${currentUpload.id}/confirm`, { source_id: source, revision: preview.revision, profile_name: null });
       if (!alive()) return;
-      setStage('processing');
-      for (;;) {
-        let value = null;
-        try { value = await apiClient.get(`/company-imports/${currentUpload.id}/progress`, { query: { source_id: source } }); }
-        catch { value = null; }
-        if (!alive()) return;
-        if (value) setProgress(value);
-        if (value && value.pending === 0) {
-          if (!value.completed) {
-            setStage(''); setAttention({ title: 'No transactions could be analyzed', detail: `${value.blocked ?? 0} blocked · ${value.rejected ?? 0} rejected`, canReview: false });
-            return;
-          }
-          setStage('opening');
-          selectUploaded(source);
-          navigate('/', { state: { importedSource: source } });
-          return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, value ? 2000 : 4000));
-        if (!alive()) return;
-      }
+      await followProcessing(currentUpload, id);
     } catch (e) {
       if (alive()) { setStage(''); setError(message(e)); }
     }
+  }
+
+  async function followProcessing(currentUpload, id) {
+    followController.current?.abort();
+    const controller = new AbortController(); followController.current = controller;
+    setStage('processing');
+    try {
+      const value = await followCompanyImport({ client: apiClient, batchId: currentUpload.id, sourceId: source,
+        signal: controller.signal, onProgress: value => { if (run.current === id) setProgress(value); },
+        onConnection: value => { if (run.current === id) setConnected(value); } });
+      if (run.current !== id) return;
+      if (!value.completed || value.blocked || value.rejected) {
+        setStage(''); setAttention({ title: 'Import processing finished with rows requiring attention',
+          detail: `${formatCount(value.completed)} completed · ${formatCount(value.blocked ?? 0)} blocked · ${formatCount(value.rejected ?? 0)} rejected`, canReview: false });
+        return;
+      }
+      setStage('opening'); selectUploaded(source);
+      navigate('/', { state: { importedSource: source } });
+    } catch (e) {
+      if (run.current === id && !controller.signal.aborted) { setStage(''); setError(message(e)); }
+    }
+  }
+
+  function resumeImport(item) {
+    reset();
+    const saved = { id: item.id, filename: item.filename, total: (item.inserted ?? 0) + (item.duplicates ?? 0) };
+    setUpload(saved);
+    void followProcessing(saved, run.current);
   }
 
   async function uploadAndAnalyze() {
@@ -166,7 +191,7 @@ export default function CompanyImports() {
               <span className="import-drop-icon" aria-hidden="true">{file ? <DocIcon width={22} height={22} /> : <FolderIcon width={22} height={22} />}</span>
               <span className="import-drop-text">
                 <strong>{file ? file.name : 'Choose CSV or XLSX file'}</strong>
-                <small>{file ? `${formatCount(Math.max(1, Math.round(file.size / 1024)))} KB · click to change` : `Up to ${limits?.rows ? formatCount(limits.rows) : '—'} rows${mib ? ` · ${mib} MiB` : ''}`}</small>
+                <small>{file ? `${formatCount(Math.max(1, Math.round(file.size / 1024)))} KB · click to change` : 'CSV or Excel workbook'}</small>
               </span>
             </label>
             <div className="import-actions">
@@ -178,8 +203,18 @@ export default function CompanyImports() {
             {busy && <div className="import-status" role="status" aria-live="polite">
               <span>{STAGES[stage]}{stage === 'processing' && progress?.total ? ` ${formatCount(progress.completed)} of ${formatCount(progress.total)}` : ''}</span>
               <progress max={100} value={stage === 'processing' && percent !== null ? percent : undefined} aria-label="Import progress" />
+              {!connected && <small>Connection interrupted. Server processing continues; reconnecting to the saved import…</small>}
+              <small>You can return to Import Transactions to view this saved import. Leaving this page does not cancel server processing.</small>
               {upload && <small className="muted">{upload.filename} · {formatCount(upload.total)} rows{mapping?.origin === 'saved' ? ` · saved mapping “${mapping.profileName}”` : ''}</small>}
             </div>}
+            {history.length > 0 && <section className="import-saved" aria-label="Saved imports">
+              <h2>Saved imports</h2>
+              {history.slice(0, 5).map(item => <div key={item.id} className="import-actions">
+                <span>{item.filename} · {formatCount((item.inserted ?? 0) + (item.duplicates ?? 0))} rows</span>
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => resumeImport(item)}>View import progress</button>
+              </div>)}
+            </section>}
+            {historyError && <div role="alert"><p>{historyError}</p><button type="button" className="btn btn-secondary" onClick={() => setHistoryRetry(n => n + 1)}>Reload saved imports</button></div>}
             {error && <p className="import-error" role="alert">{error}</p>}
             {attention && <div className="import-attention" role="alert"><strong>{attention.title}</strong>{attention.detail && <p>{attention.detail}</p>}</div>}
             {reviewing && mapping && upload && <MappingReview upload={upload} mapping={mapping} busy={busy}

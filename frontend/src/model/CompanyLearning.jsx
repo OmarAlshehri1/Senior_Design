@@ -1,54 +1,45 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Badge, Panel } from '../components/ui/Layout.jsx';
-import { readCompanyHistory } from './companyHistory.js';
+import { companyAnalysisSession } from './companyAnalysisSession.js';
 
-function pacedStep(signal, ms = 800) {
-  return new Promise((resolve, reject) => {
-    const cancel = () => { clearTimeout(timer); reject(new DOMException('Cancelled', 'AbortError')); };
-    const timer = setTimeout(() => { signal.removeEventListener('abort', cancel); resolve(); }, ms);
-    signal.addEventListener('abort', cancel, { once: true });
-    if (signal.aborted) cancel();
-  });
+const stages = ['Reading the Excel workbook', 'Validating and parsing transactions', 'Identifying vendors', 'Calculating vendor historical averages and ranges', 'Analyzing categories and spending patterns', 'Calculating company-level insights', 'Preparing the final company profile'];
+const number = value => Number(value ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+function VendorDiscovery({ vendors, complete }) {
+  return <div className="company-vendor-discovery" aria-label="Vendor historical profiles">{vendors.map(vendor => <article key={vendor.name}>
+    <strong>{vendor.name}</strong><span>{number(vendor.count)} transactions{complete ? '' : ' processed'}</span>
+    {Object.entries(vendor.currencies).map(([currency, group]) => <small key={currency}>{currency || 'Currency not provided'} · Average {number(group.average)} · Observed range {number(group.min)}–{number(group.max)}</small>)}
+    {!complete && <span className="company-vendor-pending"><span className="live-spinner" aria-hidden="true" /> Reading remaining transactions</span>}
+  </article>)}</div>;
 }
-const number = value => value.toLocaleString('en-US');
 export default function CompanyLearning() {
-  const [stage, setStage] = useState('idle');
-  const [profile, setProfile] = useState(null);
-  const [error, setError] = useState('');
-  const [filename, setFilename] = useState('');
+  const { stage, profile, error, filename, progress } = useSyncExternalStore(companyAnalysisSession.subscribe, companyAnalysisSession.getSnapshot, companyAnalysisSession.getSnapshot);
   const [inputKey, setInputKey] = useState(0);
   const [showAnalysisHelp, setShowAnalysisHelp] = useState(false);
-  const request = useRef(null);
-  useEffect(() => () => request.current?.abort(), []);
-  const busy = ['reading','learning','preparing'].includes(stage);
-  function reset() { request.current?.abort(); request.current = null; setProfile(null); setFilename(''); setError(''); setStage('idle'); setInputKey(key=>key+1); }
-  async function select(file) {
-    if (!file) return;
-    request.current?.abort(); const controller = new AbortController(); request.current = controller;
-    setProfile(null); setError(''); setFilename(file.name); setStage('reading');
-    try {
-      const started = performance.now();
-      const result = await readCompanyHistory(file, { signal: controller.signal });
-      await pacedStep(controller.signal, Math.max(0, 800 - (performance.now()-started)));
-      setStage('learning'); await pacedStep(controller.signal);
-      setStage('preparing'); await pacedStep(controller.signal);
-      if (request.current !== controller || controller.signal.aborted) return;
-      setProfile(result); setStage('ready');
-    } catch (reason) {
-      if (controller.signal.aborted || request.current !== controller) return;
-      setError(reason instanceof RangeError ? 'This workbook is damaged. Export its transaction sheet as CSV.' : reason.message || 'The file could not be read. Try a CSV export.'); setStage('error');
-    }
-  }
+  const busy = stage === 'analyzing';
+  function reset() { companyAnalysisSession.clear(); setInputKey(key=>key+1); }
+  const select = file => companyAnalysisSession.select(file);
   return <Panel id="company-learning-title" title="Learn from company history" className="company-learning">
     <div className="company-upload-row">
-      <label className="company-file-label" htmlFor="company-history-file"><span>Upload historical transactions</span><input key={inputKey} id="company-history-file" type="file" accept=".csv,.xlsx" onChange={event=>select(event.target.files?.[0])} aria-describedby="company-file-help" /></label>
-      <p id="company-file-help" className="muted">CSV or XLSX · up to 10 MiB · 50,000 rows</p>
+      <label className="company-file-label" htmlFor="company-history-file"><span>Upload historical transactions</span><input key={inputKey} id="company-history-file" type="file" accept=".csv,.xlsx" onChange={event=>select(event.target.files?.[0])} /></label>
+
     </div>
     {error && <p role="alert" className="inline-alert">{error}</p>}
-    {busy && <div className="company-learning-progress" role="status" aria-live="polite" aria-busy="true">
-      <span className="spinner" aria-hidden="true" /><strong>{({ reading:'Reading transactions…', learning:'Learning company patterns…', preparing:'Preparing profile…' })[stage]}</strong>
-      <small>Local demonstration · steps paced for presentation</small><button type="button" className="btn btn-secondary" onClick={reset}>Cancel</button>
-    </div>}
+    {busy && <section className="company-learning-progress" aria-label="Company analysis progress" aria-busy="true">
+      <div role="status" aria-live="polite"><strong>{stages[Math.min(progress?.stage ?? 0, 6)]}…</strong><p>{number(Math.min(progress?.stage ?? 0, 7))} of 7 stages completed</p></div>
+      <progress max={7} value={progress?.stage === 3 && progress.total ? 3 + progress.processed / progress.total : progress?.stage ?? 0} aria-label="Completed analysis work" />
+      <ol>{stages.map((name, index) => <li key={name}>{index < (progress?.stage ?? 0) ? '✓ ' : ''}{name}</li>)}</ol>
+      <dl className="company-profile-metrics">
+        <div><dt>Transactions processed</dt><dd>{number(progress?.processed)}{progress?.total != null ? ` / ${number(progress.total)}` : ''}</dd></div>
+        <div><dt>Vendors identified</dt><dd>{number(progress?.vendors?.length)}</dd></div>
+        <div><dt>Categories identified</dt><dd>{number(progress?.categoryCount)}</dd></div>
+        <div><dt title="Profile checks: amount, vendor and currency. Accounting controls are evaluated separately.">Successfully validated rows</dt><dd>{number(progress?.validated)}</dd></div>
+        <div><dt>Rows requiring attention</dt><dd>{number(progress?.attention)}</dd></div>
+        <div><dt>Missing vendor</dt><dd>{number(progress?.missingVendors)}</dd></div>
+      </dl>
+      {progress?.totals?.map(group => <p key={group.currency}>Total {group.currency || '(currency not provided)'} {number(group.total)}</p>)}
+      <VendorDiscovery vendors={progress?.vendors ?? []} complete={false} />
+      <button type="button" className="btn btn-secondary" onClick={reset}>Cancel</button>
+    </section>}
     {profile && <section className="company-profile" aria-label="Company pattern profile">
       <header className="company-profile-header"><div><Badge tone="low">Company profile ready</Badge><p className="muted company-filename">{filename}</p></div><button className="btn btn-secondary" type="button" onClick={reset}>Clear profile</button></header>
       <dl className="company-profile-metrics">
@@ -57,6 +48,9 @@ export default function CompanyLearning() {
         <div><dt>Typical amount · median{profile.currencies.length > 1 ? ' · largest currency group' : ''}</dt><dd>{profile.currency ? `${profile.currency} ` : ''}{profile.typical.toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2})}</dd></div>
         <div><dt>Most frequent vendor</dt><dd className="company-vendor-name" title={profile.mostFrequent || undefined}>{profile.mostFrequent || 'Not provided'}</dd></div>
       </dl>
+      <p role="status">Analysis complete · 7 of 7 stages completed.</p>
+      {profile.currencies.map(group => <p key={group.currency}>Total {group.currency || '(currency not provided)'} {number(group.total)}</p>)}
+      <details><summary>Vendor historical averages and ranges · {number(profile.vendorCount)} vendors</summary><VendorDiscovery vendors={profile.vendors} complete /></details>
       <div className={`company-profile-charts count-${(profile.charts ?? [profile.chart]).length}`}>
         {(profile.charts ?? [profile.chart]).map((chart) => {
           const max = Math.max(...chart.items.map((row) => row.count));
@@ -66,7 +60,7 @@ export default function CompanyLearning() {
             <strong>{number(item.count)} <span className="sr-only">{chart.unit}</span></strong></li>)}</ol></section>;
         })}
       </div>
-      <details className="company-profile-details"><summary>Profile details</summary><dl className="model-facts"><div><dt>Amounts read</dt><dd>{number(profile.amountCount)}</dd></div><div><dt>Missing or invalid amounts</dt><dd>{number(profile.missingAmounts)}</dd></div><div><dt>Missing vendor</dt><dd>{number(profile.missingVendors)}</dd></div>{profile.sheet && <div><dt>Worksheet analyzed</dt><dd>{profile.sheet} · first of {profile.sheets}</dd></div>}</dl><p>Vendors are grouped without case differences. Typical amount is the median within one currency; currencies are never added together. Missing amounts are excluded from amount statistics. Excel uses saved cell values; formulas are not executed.</p><p>Columns: Amount → {profile.columns.amount}; Vendor → {profile.columns.vendor || 'not provided'}; Currency → {profile.columns.currency || 'not provided'}.</p><ul>{profile.chart.items.map(item=><li key={item.name}>{item.name}: {number(item.count)} transactions</li>)}</ul>{profile.currencies.map(group=><p key={group.currency}>{group.currency || 'Currency not provided'}: {number(group.count)} amounts · median {group.median.toLocaleString('en-US',{maximumFractionDigits:2})}</p>)}</details>
+      <details className="company-profile-details"><summary>Profile details</summary><dl className="model-facts"><div><dt title="Profile checks: amount, vendor and currency. Accounting controls are evaluated separately.">Successfully validated rows</dt><dd>{number(profile.validatedRows)}</dd></div><div><dt>Rows requiring attention</dt><dd>{number(profile.attentionRows)}</dd></div><div><dt>Amounts read</dt><dd>{number(profile.amountCount)}</dd></div><div><dt>Missing or invalid amounts</dt><dd>{number(profile.missingAmounts)}</dd></div><div><dt>Missing vendor</dt><dd>{number(profile.missingVendors)}</dd></div>{profile.sheet && <div><dt>Worksheet analyzed</dt><dd>{profile.sheet} · first of {profile.sheets}</dd></div>}</dl><p>Profile validation checks amounts, vendor names and currencies; accounting controls are evaluated separately. Vendors are grouped without case differences. Typical amount is the median within one currency; currencies are never added together. Missing amounts are excluded from amount statistics. Excel uses saved cell values; formulas are not executed.</p><p>Columns: Amount → {profile.columns.amount}; Vendor → {profile.columns.vendor || 'not provided'}; Currency → {profile.columns.currency || 'not provided'}.</p><ul>{profile.chart.items.map(item=><li key={item.name}>{item.name}: {number(item.count)} transactions</li>)}</ul>{profile.currencies.map(group=><p key={group.currency}>{group.currency || 'Currency not provided'}: {number(group.count)} amounts · median {group.median.toLocaleString('en-US',{maximumFractionDigits:2})}</p>)}</details>
     </section>}
     <div className="company-analysis-note">
       <small>Company profile analysis</small>

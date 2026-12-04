@@ -164,3 +164,13 @@
   .company-profile-charts.count-3 > :first-child { grid-column: auto; }
   .company-profile-charts .company-profile-chart li { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+.company-learning-progress { display: grid; gap: 12px; }
+.company-learning-progress progress { width: 100%; accent-color: var(--accent, #2864d7); }
+.company-vendor-discovery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 10px; max-height: 360px; overflow-y: auto; padding: 4px; }
+.company-vendor-discovery article { display: grid; gap: 6px; border: 1px solid var(--border, #dce3ec); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
+.company-vendor-discovery small, .company-vendor-pending { font-size: 12px; color: var(--text-muted, #576579); }
+.company-vendor-pending { display: flex; align-items: center; gap: 6px; }
+.company-vendor-pending .live-spinner { display: inline-block; flex: 0 0 12px; width: 12px; height: 12px; border: 2px solid #dbe5f8; border-top-color: #2864d7; border-radius: 50%; animation: company-discovery-spin 1s linear infinite; }
+@keyframes company-discovery-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .company-vendor-pending .live-spinner { animation: none; } }

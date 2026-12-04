@@ -150,7 +150,7 @@ function amountValue(value) {
   const number = Number(input.replaceAll(',', ''));
   return Number.isFinite(number) && Math.abs(number) <= 1e15 ? number : null;
 }
-export function analyzeCompanyHistory({ rows, sheet = null, sheets = 1 }) {
+function* companyAnalysis({ rows, sheet = null, sheets = 1 }) {
   if (!rows.length || rows.length < 2) throw new Error('Add a header and at least one historical transaction.');
   const headers = rows[0].map(heading);
   if (new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) throw new Error('Column headings must be unique.');
@@ -165,47 +165,85 @@ export function analyzeCompanyHistory({ rows, sheet = null, sheets = 1 }) {
   const vendors = new Map(), currencies = new Map(), categories = new Map(); let missingAmounts = 0, missingVendors = 0;
   const records = rows.slice(1).filter(row => row.some(value => String(value ?? '').trim()));
   if (!records.length) throw new Error('No historical transaction rows were found.');
+  let processed = 0, attentionRows = 0;
   for (const row of records) {
     const vendor = String(row[index.vendor] ?? '').trim().replace(/\s+/g, ' ');
-    if (vendor) { const key = vendor.toLocaleLowerCase('en-US'); const item = vendors.get(key) || { name: vendor, count: 0 }; item.count++; vendors.set(key, item); } else missingVendors++;
+    if (vendor) { const key = vendor.toLocaleLowerCase('en-US'); const item = vendors.get(key) || { name: vendor, count: 0, currencies: {} }; item.count++; vendors.set(key, item); } else missingVendors++;
     const category = index.category < 0 ? '' : String(row[index.category] ?? '').trim().replace(/\s+/g, ' ');
     if (category) { const key = category.toLocaleLowerCase('en-US'); const item = categories.get(key) || { name: category, count: 0 }; item.count++; categories.set(key, item); }
     const amount = amountValue(row[index.amount]);
-    if (amount === null) { missingAmounts++; continue; }
-    const rawCurrency = String(row[index.currency] ?? '').trim().toUpperCase();
-    // Amounts without a valid ISO-style code remain an explicit unspecified group.
-    const cellCurrency = String(row[index.amount] ?? '').trim().match(/^([A-Za-z]{3})\s+|\s+([A-Za-z]{3})$/);
-    const declaredCurrency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : '';
-    const currenciesDeclared = [declaredCurrency, headerCurrency, (cellCurrency?.[1] || cellCurrency?.[2] || '').toUpperCase()].filter(Boolean);
-    if (new Set(currenciesDeclared).size > 1) throw new Error('A currency value conflicts with the amount column or amount text. Check the file.');
-    const currency = currenciesDeclared[0] || '';
-    const values = currencies.get(currency) || []; values.push(amount); currencies.set(currency, values);
+    if (amount === null) { missingAmounts++; attentionRows++; }
+    else {
+      const rawCurrency = String(row[index.currency] ?? '').trim().toUpperCase();
+      // Amounts without a valid ISO-style code remain an explicit unspecified group.
+      const cellCurrency = String(row[index.amount] ?? '').trim().match(/^([A-Za-z]{3})\s+|\s+([A-Za-z]{3})$/);
+      const declaredCurrency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : '';
+      const currenciesDeclared = [declaredCurrency, headerCurrency, (cellCurrency?.[1] || cellCurrency?.[2] || '').toUpperCase()].filter(Boolean);
+      if (new Set(currenciesDeclared).size > 1) throw new Error('A currency value conflicts with the amount column or amount text. Check the file.');
+      const currency = currenciesDeclared[0] || '';
+      if (!vendor || !knownCurrencies.has(currency)) attentionRows++;
+      const values = currencies.get(currency) || []; values.push(amount); currencies.set(currency, values);
+      if (vendor) {
+        const item = vendors.get(vendor.toLocaleLowerCase('en-US'));
+        const group = item.currencies[currency] ||= { count: 0, total: 0, min: amount, max: amount };
+        group.count++; group.total += amount; group.min = Math.min(group.min, amount); group.max = Math.max(group.max, amount); group.average = group.total / group.count;
+      }
+    }
+    processed++;
+    if (processed % 250 === 0 || processed === records.length) yield {
+      stage: 3, processed, total: records.length, validated: processed - attentionRows,
+      attention: attentionRows, missingVendors, categoryCount: categories.size,
+      vendors: structuredClone([...vendors.values()]),
+      totals: [...currencies].map(([currency, values]) => ({ currency, total: values.reduce((a,b)=>a+b,0) })),
+    };
   }
   if (!currencies.size) throw new Error('No valid amounts were found. Use numbers such as 1250.50 or "1,250.50".');
-  const groups = [...currencies].map(([currency, values]) => { values.sort((a,b)=>a-b); const middle = Math.floor(values.length / 2); return { currency, count: values.length, median: values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2, min: values[0], max: values.at(-1), values }; }).sort((a,b)=>b.count-a.count || a.currency.localeCompare(b.currency));
+  const groups = [...currencies].map(([currency, values]) => { values.sort((a,b)=>a-b); const middle = Math.floor(values.length / 2); return { currency, total: values.reduce((a,b)=>a+b,0), count: values.length, median: values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2, min: values[0], max: values.at(-1), values }; }).sort((a,b)=>b.count-a.count || a.currency.localeCompare(b.currency));
+  yield { stage: 4 };
   const activity = [...vendors.values()].sort((a,b)=>b.count-a.count || a.name.localeCompare(b.name));
   const primary = groups[0];
   const bins = primary.min === primary.max ? [{ name: String(primary.min), count: primary.count }] : Array.from({length:5},(_,i)=>({name:`${(primary.min + (primary.max-primary.min)*i/5).toLocaleString('en-US',{maximumFractionDigits:2})}–${(primary.min+(primary.max-primary.min)*(i+1)/5).toLocaleString('en-US',{maximumFractionDigits:2})}`,count:0}));
   if (bins.length > 1) for(const value of primary.values) bins[Math.min(4,Math.floor((value-primary.min)/(primary.max-primary.min)*5))].count++;
   const amountChart = { key: 'amounts', title:`Amount distribution${primary.currency ? ` · ${primary.currency}` : ''}`, unit:'transactions', items:bins };
   const vendorChart = activity.length ? { key: 'vendors', title:'Vendor activity', unit:'transactions', items:activity.slice(0,5) } : null;
+  yield { stage: 5 };
   const categoryRanking = [...categories.values()].sort((a,b)=>b.count-a.count || a.name.localeCompare(b.name));
   // A category chart is shown only when the file actually carries more than one category.
   const categoryChart = categoryRanking.length > 1 ? { key: 'categories', title:'Category distribution', unit:'transactions', items:categoryRanking.slice(0,5) } : null;
-  return { records: records.length, vendorCount: vendors.size, mostFrequent: activity[0]?.name || null, typical: primary.median, currency: primary.currency,
+  yield { stage: 6 };
+  return { vendors: activity, records: records.length, vendorCount: vendors.size, mostFrequent: activity[0]?.name || null, typical: primary.median, currency: primary.currency,
     chart: vendorChart ?? amountChart,
     charts: [vendorChart, bins.length > 1 ? amountChart : null, categoryChart].filter(Boolean).slice(0, 3),
     categoryCount: categories.size,
-    missingAmounts, missingVendors, amountCount: records.length - missingAmounts, sheet, sheets,
+    validatedRows: records.length - attentionRows, attentionRows, missingAmounts, missingVendors, amountCount: records.length - missingAmounts, sheet, sheets,
     currencies: groups.map(({ values: _values, ...group }) => group), columns: { amount: rows[0][index.amount], vendor: index.vendor < 0 ? null : rows[0][index.vendor], category: index.category < 0 ? null : rows[0][index.category], currency: index.currency < 0 ? (headerCurrency ? `${rows[0][index.amount]} (currency in heading)` : null) : rows[0][index.currency] } };
 }
 
-export async function readCompanyHistory(file, { signal } = {}) {
+export function analyzeCompanyHistory(table) {
+  const work = companyAnalysis(table);
+  let step; do { step = work.next(); } while (!step.done);
+  return step.value;
+}
+const yieldForPaint = () => new Promise(resolve => setTimeout(resolve, 0));
+
+export async function readCompanyHistory(file, { signal, onProgress = () => {} } = {}) {
+  onProgress({ stage: 0, processed: 0, total: null, vendors: [], totals: [], validated: 0, attention: 0, categoryCount: 0 });
   checkAbort(signal);
   if (!file || !/\.(csv|xlsx)$/i.test(file.name)) throw new Error('Choose a CSV or XLSX transaction file.');
   if (!file.size || file.size > HISTORY_LIMITS.bytes) throw new Error('Choose a non-empty file up to 10 MiB.');
   const buffer = await file.arrayBuffer(); checkAbort(signal);
+  onProgress({ stage: 1 });
+  await yieldForPaint();
   const table = /\.csv$/i.test(file.name) ? parseHistoryCsv(decoder.decode(buffer)) : await parseHistoryXlsx(buffer, signal);
   checkAbort(signal);
-  return analyzeCompanyHistory(table);
+  onProgress({ stage: 2, total: table.rows.length - 1 });
+  await yieldForPaint();
+  const work = companyAnalysis(table);
+  while (true) {
+    checkAbort(signal);
+    const step = work.next();
+    if (step.done) { onProgress({ stage: 7 }); return step.value; }
+    onProgress(step.value);
+    await yieldForPaint();
+  }
 }

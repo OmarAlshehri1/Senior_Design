@@ -30,10 +30,10 @@ test('transaction detail fetches by ID when absent from the current page', async
   }]);
 });
 
-test('transaction detail reuses a current-page transaction without fetching', async () => {
+test('transaction detail refreshes a current-page summary to retrieve its actual AI assessment', async () => {
   const currentTransaction = { id: 'TX-CURRENT' };
   const service = {
-    getById: async () => assert.fail('getById should not be called'),
+    getById: async () => ({ ...currentTransaction, aiScore: 42, ruleScore: 20, riskScore: 28.8 }),
   };
 
   const result = await loadTransactionDetail({
@@ -43,7 +43,8 @@ test('transaction detail reuses a current-page transaction without fetching', as
   });
 
   assert.equal(result.status, TRANSACTION_DETAIL_STATES.SUCCESS);
-  assert.equal(result.transaction, currentTransaction);
+  assert.equal(result.transaction.aiScore, 42);
+  assert.equal(result.transaction.riskScore, 28.8);
 });
 
 test('transaction detail distinguishes not found from request errors', async () => {
