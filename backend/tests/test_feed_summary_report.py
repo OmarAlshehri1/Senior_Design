@@ -23,7 +23,8 @@ def test_summary_formats_preserve_currency_totals_scope_and_missing_scores():
     payload, _ = build_summary_export(report, 'xlsx')
     book = load_workbook(BytesIO(payload), data_only=False)
     assert schedule(book,'Risk Analysis',['Amounts recorded'])[0]['Recorded value'] == '123456789012345678.01'
-    assert schedule(book,'Risk Analysis',['Amounts recorded'])[1]['Recorded value'] == '20.02'
+    assert schedule(book,'Risk Analysis',['Amounts recorded'])[1]['Recorded value'] == 20.02
+    assert schedule(book,'Risk Analysis',['Amounts recorded'])[1]['Recorded value (exact)'] == '20.02'
     assert schedule(book,'Transactions',['Source record'])[0]['Source record'] == '=SUM(1,2)'
     assert all(cell.data_type != 'f' for sheet in book for row in sheet.iter_rows() for cell in row)
     pdf, media = build_summary_export(report, 'pdf')
@@ -63,7 +64,11 @@ def test_summary_pdf_prioritizes_findings_and_excel_preserves_all_exact_rows():
         assert schedule(book,'Transactions',['Source record'])[index-2]['Source record'] == row['record_id']
     for token in ('USD 809,324.91', '24 Oct 2026, 21:54 Riyadh', 'In review', '<SYNTHETIC>'):
         assert token in text
-    assert schedule(book,'Risk Analysis',['Amounts recorded'])[0]['Recorded value']=='809324.9099999999911'
+    totals=schedule(book,'Risk Analysis',['Amounts recorded'])[0]
+    # Display value in minor units; the stored sum is kept exactly beside it.
+    assert totals['Recorded value']==809324.91 and totals['Rule-flagged value']==565128.21
+    assert totals['Recorded value (exact)']=='809324.9099999999911'
+    assert totals['Rule-flagged value (exact)']=='565128.2099999999901'
     assert schedule(book,'Transactions',['Source record'])[0]['Recorded amount (exact)']=='27181.3300000000001'
 
 

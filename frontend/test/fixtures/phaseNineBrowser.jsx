@@ -72,6 +72,9 @@ apiClient.get = async (path, options = {}) => {
   if (path === '/transactions/filter-options') return { categories, risk_levels: ['low', 'medium', 'high'], rule_statuses: [], sorts: ['newest'] };
   if (path === '/transactions') { const rows = role === 'AUDITOR' ? auditorRows(f.who) : transactions; return { items: rows.slice(0, q.page_size ?? 10), total: rows.length, page: 1, page_size: q.page_size ?? 10 }; }
   if (path === '/feed-review/sources') return { items: [{ id: SOURCE, active: true }] };
+  if (path === '/feed-review/vendors') return role === 'AUDITOR' ? fail(403, 'FORBIDDEN') : (f.uploadedVendors ?? { transactions: 1240, vendor_count: 1, vendors_truncated: false, case_data_available: false,
+    vendors: [{ vendor_id: 'V-NW', vendor_name: 'Northwind', currency: 'SAR', transactions: 1240, total_amount: '620000.00', average_amount: '500.00', min_amount: '500.00', max_amount: '1500.00',
+      scored: 2, high: 1, medium: 0, low: 1, unscored: 1, average_risk_score: '47.00', flagged: 127, open_exceptions: 127, in_review: 0, closed_exceptions: 0, flagged_amount: '63500.00' }] });
   if (path === '/feed-review/summary') return role === 'AUDITOR' ? fail(403, 'FORBIDDEN') : (f.uploadedSummary ?? summary);
   if (path.startsWith('/feed-review/transactions/')) return { ...feedRow(0), invoice_number: 'ACME-INV-1000', coverage: { evaluated: 5, total: 5 } };
   if (path === '/feed-review/transactions') return { items: [0, 1, 2].map(feedRow), total: f.uploadedTotal ?? 1240, page: 1, page_size: 25 };

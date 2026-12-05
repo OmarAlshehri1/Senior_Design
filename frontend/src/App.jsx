@@ -41,6 +41,7 @@ const VendorProfile = lazy(() => import('./pages/VendorProfile'));
 const UploadedDashboard = lazy(() => import('./workspace/UploadedDashboard.jsx'));
 const UploadedTransactions = lazy(() => import('./workspace/UploadedPages.jsx').then((module) => ({ default: module.UploadedTransactions })));
 const UploadedExceptions = lazy(() => import('./workspace/UploadedPages.jsx').then((module) => ({ default: module.UploadedExceptions })));
+const UploadedVendors = lazy(() => import('./workspace/UploadedVendors.jsx'));
 const UploadedReports = lazy(() => import('./workspace/UploadedPages.jsx').then((module) => ({ default: module.UploadedReports })));
 const PasswordRecovery = lazy(() => import('./pages/PasswordRecovery.jsx'));
 const AccessPending = lazy(() => import('./pages/AccessStates').then((module) => ({ default: module.AccessPending })));
@@ -84,7 +85,7 @@ function ApplicationRoutes() {
       <Route path={APPLICATION_ROUTES.USER_DETAIL} element={protectedPage(APPLICATION_ROUTES.USER_DETAIL, <UserDetail />)} />
       <Route path={APPLICATION_ROUTES.CASES} element={protectedPage(APPLICATION_ROUTES.CASES, <Cases />)} />
       <Route path={APPLICATION_ROUTES.CASE_DETAIL} element={protectedPage(APPLICATION_ROUTES.CASE_DETAIL, <CaseDetail />)} />
-      <Route path={APPLICATION_ROUTES.VENDORS} element={protectedPage(APPLICATION_ROUTES.VENDORS, <Vendors />)} />
+      <Route path={APPLICATION_ROUTES.VENDORS} element={protectedPage(APPLICATION_ROUTES.VENDORS, <WorkspaceRoute connected={<Vendors />} uploaded={(source) => <UploadedVendors key={source} sourceId={source} />} />)} />
       <Route path={APPLICATION_ROUTES.VENDOR_DETAIL} element={protectedPage(APPLICATION_ROUTES.VENDOR_DETAIL, <VendorProfile />)} />
       <Route path={APPLICATION_ROUTES.FORBIDDEN} element={<Forbidden />} />
       <Route path="*" element={<NotFound />} />
