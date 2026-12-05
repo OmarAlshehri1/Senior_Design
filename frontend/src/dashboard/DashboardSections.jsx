@@ -118,7 +118,7 @@ const plural = (value, one, many) => `${formatCount(value)} ${value === 1 ? one 
 // EXPO demonstration states are included in the totals and labelled wherever they count.
 const demoHint = (demo, fallback) => (demo > 0 ? `incl. ${formatCount(demo)} demo` : fallback);
 
-function ProgressStats({ items }) {
+export function ProgressStats({ items }) {
   return <dl className="progress-stats">{items.map((item) => <div key={item.key} className={`progress-stat is-${item.key}${item.alert ? ' is-alerting' : ''}`}>
     <dt>{item.swatch && <i aria-hidden="true" />}{item.label}</dt>
     <dd>{formatCount(item.value)}<small>{item.hint}</small></dd>

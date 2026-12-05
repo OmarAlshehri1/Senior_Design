@@ -178,7 +178,7 @@ async def exception_download(transaction_id: UUID, source_id: str = Query(min_le
     })
 
 
-async def summary_record(user, source_id, period_start, period_end, team_id, *, detail=False):
+def report_period(user, period_start, period_end):
     if user['role'] not in ('ADMIN', 'SUPERVISOR'):
         raise HTTPException(403, detail='FORBIDDEN')
     if ((period_start is None) != (period_end is None)
@@ -192,10 +192,25 @@ async def summary_record(user, source_id, period_start, period_end, team_id, *, 
             period_start, period_end = normalize_report_period(period_start, period_end)
         except ValueError as exc:
             raise HTTPException(422, detail=str(exc)) from exc
+    return period_start, period_end
+
+
+async def summary_record(user, source_id, period_start, period_end, team_id, *, detail=False):
+    period_start, period_end = report_period(user, period_start, period_end)
     return await read('read_feed_detail_report' if detail else 'read_feed_summary_report', user, p_source=source_id,
                       p_start=period_start.isoformat() if period_start else None,
                       p_end=period_end.isoformat() if period_end else None,
                       p_team=str(team_id) if team_id else None)
+
+
+@router.get('/vendors')
+async def vendors(source_id: str = Query(min_length=1, max_length=128), period_start: datetime | None = None,
+                  period_end: datetime | None = None, user: dict = Depends(get_current_user)):
+    # Read-only vendor analysis; same authorization and arrival-period rules as /summary.
+    period_start, period_end = report_period(user, period_start, period_end)
+    return await read('read_feed_vendor_report', user, p_source=source_id,
+                      p_start=period_start.isoformat() if period_start else None,
+                      p_end=period_end.isoformat() if period_end else None)
 
 
 @router.get('/summary')

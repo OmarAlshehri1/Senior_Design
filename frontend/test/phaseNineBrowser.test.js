@@ -162,7 +162,8 @@ test('local browser: risk warning, audit scope, uploaded workspace, AI lifecycle
     assert.equal(await evaluate("!!document.querySelector('.area-dist .risk-donut')"), false);
     assert.match(await evaluate("document.querySelector('.area-recent').innerText"), /ACME-1000/);
     assert.doesNotMatch(await evaluate("document.querySelector('.area-recent').innerText"), /No transactions/);
-    assert.equal(await evaluate(`window.fixture.calls.slice(${largeStart}).filter(c=>c.path==='/feed-review/transactions').length`), 1, 'a large Dashboard needs only its first recent page');
+    assert.equal(await evaluate(`window.fixture.calls.slice(${largeStart}).filter(c=>c.path==='/feed-review/transactions'&&String(c.query?.page_size)!=='1').length`), 1, 'a large Dashboard needs only its first recent page');
+    assert.equal(await evaluate(`window.fixture.calls.slice(${largeStart}).filter(c=>c.path==='/feed-review/transactions'&&String(c.query?.page_size)==='1').length`), 1, 'one single-row probe finds the latest import day');
     await evaluate('delete window.fixture.uploadedTotal');
     // A fully processed, zero-exception upload with one category shows no empty category card.
     await evaluate("window.fixture.uploadedSummary = {counts:{transactions:1240,completed:1240,pending:0,blocked:0,other_unprocessed:0,combined_risk_scored:1240,combined_risk_unscored:0,failed_transactions:0,open_exceptions:0,in_review:0,closed_exceptions:0},rules:[],departments:[{category:null,transactions:1240,failed_transactions:0}],currencies:[]}");

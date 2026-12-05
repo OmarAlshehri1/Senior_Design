@@ -75,6 +75,32 @@ export function uploadedSummaryModel(report) {
   };
 }
 
+// The Riyadh calendar day (UTC+03:00, no daylight saving) on which the newest
+// record of the file arrived. Used to scope the Dashboard to the latest import
+// through the backend's own arrival-period filter; earlier imports in the same
+// file are left untouched and are reported separately.
+const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000;
+export function latestImportPeriod(receivedAt) {
+  const time = typeof receivedAt === 'string' ? Date.parse(receivedAt) : NaN;
+  if (!Number.isFinite(time)) return null;
+  const local = new Date(time + RIYADH_OFFSET_MS);
+  const start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - RIYADH_OFFSET_MS;
+  return { period_start: new Date(start).toISOString(), period_end: new Date(start + 86400000).toISOString() };
+}
+
+// Coverage from server counts. Records with a combined risk score ran all five
+// controls and the AI model. The rest are partial only when every rule was
+// evaluated for every record except where a rule reports gaps; if any rule was
+// skipped for all unscored records we cannot split partial from none, so the
+// meter is omitted rather than guessed.
+export function summaryCoverage(model) {
+  if (!model || model.total === null || model.scored === null || model.completed === null) return null;
+  const unscored = model.completed - model.scored;
+  const anyRuleAlwaysRan = model.rules.some((rule) => rule.skipped === 0 && rule.evaluated === model.completed);
+  if (unscored > 0 && !anyRuleAlwaysRan) return null;
+  return { totalTransactions: model.total, fullyEvaluated: model.scored, partiallyEvaluated: unscored, notEvaluated: model.total - model.completed };
+}
+
 // Maps an authoritative uploaded (feed) record into the same presentation model
 // the connected Transactions table uses. Only returned values are carried over;
 // rule status is derived from the record's own saved rule results.
@@ -83,6 +109,13 @@ const finite = (value) => (value === null || value === undefined || value === ''
 export function feedRuleStatus(row) {
   if (row?.processing_status && row.processing_status !== 'COMPLETED') return 'Processing';
   const rules = Array.isArray(row?.rules) ? row.rules : [];
+  // List pages return saved per-record coverage counts instead of rule rows.
+  const c = row?.coverage;
+  if (!rules.length && c && [c.total, c.evaluated, c.failed].every((v) => Number.isSafeInteger(v) && v >= 0) && c.total > 0) {
+    if (c.failed > 0) return 'Review';
+    if (c.evaluated === c.total) return 'Passed';
+    return c.evaluated ? 'Partial' : 'Not Evaluated';
+  }
   if (rules.some((rule) => rule?.status === 'FAILED')) return 'Review';
   const evaluated = rules.filter((rule) => ['PASSED', 'FAILED'].includes(rule?.status)).length;
   if (rules.length && evaluated === rules.length) return 'Passed';
@@ -186,4 +219,35 @@ export function uploadedRiskModel(rows) {
     coverage: { totalTransactions: list.length, fullyEvaluated: full, partiallyEvaluated: partial, notEvaluated: none },
     bands: values.length ? { currency, bands, excluded_other_currency: excluded } : null,
   };
+}
+
+// Vendor rows from the server's vendor report (one row per vendor and
+// currency). Values are carried as returned; amounts stay decimal strings for
+// formatting and are never combined across currencies.
+export function uploadedVendorModel(report) {
+  if (!report || !Array.isArray(report.vendors)) return null;
+  const rows = report.vendors.map((v) => {
+    const scored = count(v.scored) ?? 0;
+    const averageRisk = scored ? finite(v.average_risk_score) : null;
+    return Object.freeze({
+      key: `${v.vendor_id ?? ''}|${v.currency ?? ''}`,
+      id: v.vendor_id ?? null,
+      name: v.vendor_name ?? v.vendor_id ?? 'Vendor not provided',
+      currency: v.currency ?? null,
+      transactions: count(v.transactions) ?? 0,
+      total: v.total_amount ?? null, average: v.average_amount ?? null, min: v.min_amount ?? null, max: v.max_amount ?? null,
+      risk: { low: count(v.low) ?? 0, medium: count(v.medium) ?? 0, high: count(v.high) ?? 0, unscored: count(v.unscored) ?? 0 },
+      scored,
+      averageRisk,
+      // Level of the vendor's average saved risk score (Low < 50, Medium < 75, High >= 75).
+      riskLevel: averageRisk === null ? null : averageRisk >= 75 ? 'High Risk' : averageRisk >= 50 ? 'Medium Risk' : 'Low Risk',
+      flagged: count(v.flagged) ?? 0,
+      open: count(v.open_exceptions) ?? 0, inReview: count(v.in_review) ?? 0, closed: count(v.closed_exceptions) ?? 0,
+      flaggedAmount: v.flagged_amount ?? null,
+    });
+  });
+  return Object.freeze({
+    rows, transactions: count(report.transactions), vendorCount: count(report.vendor_count),
+    truncated: report.vendors_truncated === true, caseData: report.case_data_available === true,
+  });
 }

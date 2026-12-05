@@ -1,7 +1,7 @@
 """Six-sheet executive Excel report, independent of the approved PDF renderer."""
 from collections import defaultdict
 from datetime import datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from io import BytesIO
 from math import ceil
 
@@ -53,6 +53,13 @@ def _amount(value):
         return None
     decimal = Decimal(str(value))
     return float(decimal) if len(decimal.as_tuple().digits) <= 15 else str(value)
+
+
+def _money(value):
+    """Stored totals rounded to minor units for display; the exact text is kept beside it."""
+    if value is None:
+        return None
+    return _amount(Decimal(str(value)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
 
 
 def _period(document):
@@ -279,8 +286,14 @@ def build_executive_workbook(report, *, source_report=None):
     row=chart_row+15
     row=ui.table(risk,row,'Risk distribution',['Risk level','Transactions','Share of population'],[[k,v,v/m['total_transactions'] if m['total_transactions'] else None] for k,v in risk_values],key='risk_distribution',formats={'Share of population':'0.0%'})
     row=ui.table(risk,row,'Stored risk trend by Riyadh transaction date',['Transaction date','Average risk score','Scored transactions'],[[r['date'],float(r['average_risk_score']),r.get('transactions')] for r in d.get('risk_trend',[])],key='risk_trend',formats={'Average risk score':'0.00'})
-    currency_rows = ([[r.get('currency') or 'Unspecified',r.get('transactions'),r.get('amounts_recorded'),r.get('recorded_amount'),r.get('failed_recorded_amount')] for r in source_report['currencies']] if source_report else [[r['currency'],r['transactions'],r['transactions'],_amount(r['amount']),None] for r in m['amount_totals']])
-    row=ui.table(risk,row,'Financial totals • currencies remain separate',['Currency','Transactions','Amounts recorded','Recorded value','Rule-flagged value'],currency_rows,key='currencies',formats={'Recorded value':MONEY_FORMAT,'Rule-flagged value':MONEY_FORMAT})
+    currency_headers=['Currency','Transactions','Amounts recorded','Recorded value','Rule-flagged value']
+    if source_report:
+        currency_headers+=['Recorded value (exact)','Rule-flagged value (exact)']
+        currency_rows=[[r.get('currency') or 'Unspecified',r.get('transactions'),r.get('amounts_recorded'),_money(r.get('recorded_amount')),_money(r.get('failed_recorded_amount')),
+            str(r['recorded_amount']) if r.get('recorded_amount') is not None else None,str(r['failed_recorded_amount']) if r.get('failed_recorded_amount') is not None else None] for r in source_report['currencies']]
+    else:
+        currency_rows=[[r['currency'],r['transactions'],r['transactions'],_amount(r['amount']),None] for r in m['amount_totals']]
+    row=ui.table(risk,row,'Financial totals • currencies remain separate',currency_headers,currency_rows,key='currencies',formats={'Recorded value':MONEY_FORMAT,'Rule-flagged value':MONEY_FORMAT})
     from app.services.daily_business_presentation import supplier_rows
     if source_report is None:
         row=ui.table(risk,row,'Supplier analysis',['Supplier','Currency','Transactions','Recorded value','High-risk transactions','Missing values'],[[r['supplier'],r['currency'],r['count'],_amount(r['amount']) if r['missing']<r['count'] else None,r['high'],r['missing']] for r in supplier_rows(d)],key='suppliers')
